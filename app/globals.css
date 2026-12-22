@@ -111,6 +111,12 @@
     font-family: var(--font-heading);
     letter-spacing: -0.01em;
   }
+  /* 16px stops iPhones zooming in when a field is tapped. */
+  @media (max-width: 767px) {
+    input, select, textarea {
+      font-size: 16px !important;
+    }
+  }
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

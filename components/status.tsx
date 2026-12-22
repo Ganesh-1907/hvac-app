@@ -3,7 +3,8 @@
 import { motion } from 'framer-motion'
 import { Check, Circle, Info } from 'lucide-react'
 import { PRICE_NOTE } from '@/lib/config'
-import type { Booking, BookingStatus, LogEntry, Price } from '@/lib/types'
+import { usePublicSettings } from '@/lib/hooks'
+import type { BookingStatus, LogEntry, Price } from '@/lib/types'
 import { cn, fmtDateTime, inr } from '@/lib/utils'
 import { AnimatedNumber, Badge, type Tone } from './kit'
 
@@ -32,21 +33,17 @@ export function StatusBadge({ status, className }: { status: BookingStatus; clas
   )
 }
 
-export const VENDOR_STATUS: Record<string, Tone> = { pending: 'warning', approved: 'success', rejected: 'danger', suspended: 'neutral' }
+export const VENDOR_STATUS: Record<string, Tone> = { draft: 'neutral', pending: 'warning', approved: 'success', rejected: 'danger', suspended: 'neutral' }
 
 const STEPS = ['Booked', 'Finding vendor', 'Vendor accepted', 'Technician assigned', 'On the way', 'In progress', 'Completed', 'Invoiced']
 const STEP_INDEX: Record<BookingStatus, number> = { unpaid: 0, new: 1, offered: 1, awaiting_vendor: 1, accepted: 2, assigned: 3, on_the_way: 4, in_progress: 5, price_pending: 5, completed: 6, invoiced: 7, cancelled: -1, expired: -1 }
 
-export function Timeline({ booking, log }: { booking: Booking; log: LogEntry[] }) {
+export function Timeline({ booking, log }: { booking: { status: BookingStatus }; log: LogEntry[] }) {
   const current = STEP_INDEX[booking.status]
   const ended = current === -1
   const reached = ended ? Math.max(0, ...log.map((l) => (l.to ? STEP_INDEX[l.to as BookingStatus] ?? 0 : 0))) : current
-  const at = (i: number) => {
-    const map: Record<number, string[]> = { 0: ['booked'], 1: ['paid'], 2: ['accepted'], 3: ['assigned'], 4: ['on the way'], 5: ['started'], 6: ['completed'], 7: ['invoiced'] }
-    const e = [...log].reverse().find((l) => map[i].includes(l.action))
-    return e?.at
-  }
-  const reassigned = log.filter((l) => l.action === 'expired' || l.action === 'declined').length
+  const at = (i: number) => (i <= reached ? [...log].reverse().find((l) => l.to && STEP_INDEX[l.to as BookingStatus] === i)?.at : undefined)
+  const reassigned = log.filter((l) => l.action === 'reassigned' && l.to === 'offered').length
   return (
     <ol className="flex flex-col" aria-label="Booking progress">
       {STEPS.map((label, i) => {
@@ -55,7 +52,7 @@ export function Timeline({ booking, log }: { booking: Booking; log: LogEntry[] }
         const t = at(i)
         let sub = t ? fmtDateTime(t) : ''
         if (i === 1 && booking.status === 'awaiting_vendor') sub = 'No vendor available in range yet'
-        else if (i === 1 && reassigned && i <= reached) sub = `${sub}${sub ? ' · ' : ''}Shifted ${reassigned} time${reassigned > 1 ? 's' : ''}`
+        else if (i === 1 && reassigned && i <= reached) sub = `${sub}${sub ? ' · ' : ''}Moved to another vendor`
         if (i === 1 && active && reassigned) label = 'Finding another vendor'
         if (i === 5 && booking.status === 'price_pending') sub = 'Waiting for your approval of the adjusted price'
         return (
@@ -101,7 +98,8 @@ export function CountdownRing({ deadline, total, now, size = 56 }: { deadline: n
   )
 }
 
-export function PriceBreakdown({ price, gstPct, animated, showNote = true, className }: { price: Price; gstPct: number; animated?: boolean; showNote?: boolean; className?: string }) {
+export function PriceBreakdown({ price, gstPct, animated, className }: { price: Price; gstPct: number; animated?: boolean; className?: string }) {
+  const settings = usePublicSettings()
   const money = (n: number) => (animated ? <AnimatedNumber value={n} format={inr} /> : inr(n))
   return (
     <div className={cn('flex flex-col gap-3 text-sm', className)}>
@@ -110,7 +108,7 @@ export function PriceBreakdown({ price, gstPct, animated, showNote = true, class
           <li key={i} className="flex items-start justify-between gap-3">
             <span className="flex flex-col">
               <span>{l.label}</span>
-              {l.unit !== 'adjustment' && l.unit !== 'fee' && l.unit !== 'quote' && (
+              {l.kind === 'item' && (
                 <span className="text-xs text-muted-foreground">
                   {l.qty.toLocaleString('en-IN')} × {inr(l.rate)} {l.unit}
                 </span>
@@ -134,7 +132,7 @@ export function PriceBreakdown({ price, gstPct, animated, showNote = true, class
           <span className="font-heading text-xl tabular-nums">{money(price.total)}</span>
         </div>
       </div>
-      {showNote && (
+      {settings && !settings.ratesConfirmed && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Info className="size-3.5 shrink-0" /> {PRICE_NOTE}
         </p>
@@ -147,8 +145,8 @@ export function LogList({ entries, empty = 'No activity yet.' }: { entries: LogE
   if (!entries.length) return <p className="py-6 text-center text-sm text-muted-foreground">{empty}</p>
   return (
     <ol className="flex flex-col gap-3">
-      {entries.map((e) => (
-        <li key={e.id} className="flex gap-3 text-sm">
+      {entries.map((e, i) => (
+        <li key={`${e.at}-${i}`} className="flex gap-3 text-sm">
           <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" aria-hidden />
           <div className="flex min-w-0 flex-col">
             <span>
@@ -162,7 +160,7 @@ export function LogList({ entries, empty = 'No activity yet.' }: { entries: LogE
             </span>
             {e.note && <span className="text-pretty text-muted-foreground">{e.note}</span>}
             <span className="text-xs text-muted-foreground">
-              {fmtDateTime(e.at)} · {e.actor}
+              {fmtDateTime(e.at)}{e.actor ? ` · ${e.actor}` : ''}
             </span>
           </div>
         </li>

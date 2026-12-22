@@ -1,0 +1,68 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { expect, type Browser, type Page } from '@playwright/test'
+
+export const PASSWORD = 'test-pass-12345'
+export type Who = 'customer' | 'vendor1' | 'vendor2' | 'admin'
+export const state = (who: Who) => `test-results/state-${who}.json`
+export const as = async (browser: Browser, who: Who) => (await browser.newContext({ storageState: state(who) })).newPage()
+
+export const sql = (q: string) => execFileSync('psql', [`${process.env.E2E_PG ?? 'postgres://hvac:hvac@localhost:5432'}/hvac_e2e`, '-Atqc', q], { encoding: 'utf8' }).trim()
+/** The newest 6-digit code emailed to an address. */
+export async function emailedCode(email: string) {
+  let code = ''
+  await expect.poll(() => (code = readFileSync('e2e/.backend.log', 'utf8').split(`To ${email}`).slice(1).at(-1)?.match(/\b\d{6}\b/)?.[0] ?? ''), { timeout: 15_000 }).not.toBe('')
+  return code
+}
+export async function noSidewaysScroll(page: Page, where: string) {
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(wide, `${where} scrolls sideways by ${wide}px`).toBeLessThanOrEqual(0)
+}
+export const numberOf = (page: Page) => new URL(page.url()).searchParams.get('id')!
+
+/** Fills the booking form and pays. Leaves the page on the booking. */
+export async function book(page: Page, day: number, qty = 2, payNow = true) {
+  await page.request.delete("/api/booking-drafts/current", { headers: { origin: "http://localhost:3100" } })
+  await page.goto("/book?sector=offices")
+  await page.getByRole('button', { name: /AHU/ }).first().click()
+  await page.getByLabel(/Number of/).first().fill(String(qty))
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByLabel('City').selectOption({ label: 'Hyderabad' })
+  await page.getByLabel('Locality').selectOption({ label: 'Madhapur' })
+  await page.getByLabel('Site address').fill('Tower 1, Cyber Park')
+  await page.getByRole('radiogroup', { name: 'Date' }).getByRole('radio').nth(day).click()
+  await page.getByRole('radio', { name: /11 AM – 2 PM/ }).click()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByLabel('Company name').fill('Acme Offices')
+  await page.getByLabel('Contact name').fill('Asha')
+  await page.getByLabel('Mobile number').fill('9876543210')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  if (!payNow) await page.getByRole('button', { name: 'Confirm booking' }).click()
+  else {
+    await page.getByRole('button', { name: /^Pay ₹/ }).click()
+    await page.getByRole('dialog', { name: 'Test payment' }).getByRole('button', { name: /^Pay/ }).click()
+  }
+  await page.waitForURL(/my-bookings\/detail/)
+  return numberOf(page)
+}
+/** Which vendor has the order now. */
+export async function offeredTo(number: string): Promise<'vendor1' | 'vendor2'> {
+  let email = ''
+  await expect.poll(() => (email = sql(`select v.email from booking_offers o join bookings b on b.id=o.booking_id join vendors v on v.id=o.vendor_id where b.number='${number}' and o.status='offered'`)), { timeout: 15_000 }).not.toBe('')
+  return email.split('@')[0] as 'vendor1'
+}
+export async function acceptAndAssign(page: Page, number: string) {
+  await page.goto(`/vendor/orders/detail?id=${number}`)
+  await page.getByRole('button', { name: 'Accept' }).click()
+  const d = page.getByRole('dialog', { name: 'Choose a technician' })
+  await d.getByRole('radio').first().click()
+  await d.getByRole('button', { name: 'Assign' }).click()
+  await expect(page.getByRole('button', { name: 'Start work' })).toBeVisible()
+}
+export async function finish(page: Page) {
+  await page.getByRole('button', { name: 'Complete job' }).click()
+  const d = page.getByRole('dialog', { name: 'Complete the job' })
+  for (const box of await d.getByRole('checkbox').all()) await box.check({ force: true })
+  await d.getByRole('button', { name: 'Complete job' }).click()
+  await expect(page.getByText('Job complete')).toBeVisible()
+}

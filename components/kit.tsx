@@ -146,7 +146,10 @@ export function Badge({ tone = 'neutral', children, className, dot }: { tone?: T
   )
 }
 
-function useEscape(open: boolean, onClose: () => void, ref: React.RefObject<HTMLElement | null>) {
+function useEscape(open: boolean, close: () => void, ref: React.RefObject<HTMLElement | null>) {
+  // Screens refresh every few seconds; without this, each refresh would move the cursor back to the first field.
+  const latest = useRef(close)
+  useEffect(() => { latest.current = close })
   useEffect(() => {
     if (!open) return
     const prev = document.activeElement as HTMLElement | null
@@ -155,7 +158,7 @@ function useEscape(open: boolean, onClose: () => void, ref: React.RefObject<HTML
       ;(el ?? ref.current)?.focus()
     }, 50)
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') latest.current()
       if (e.key === 'Tab' && ref.current) {
         const f = Array.from(ref.current.querySelectorAll<HTMLElement>('input, select, textarea, button, [href], [tabindex]:not([tabindex="-1"])')).filter((x) => !x.hasAttribute('disabled'))
         if (!f.length) return
@@ -172,7 +175,7 @@ function useEscape(open: boolean, onClose: () => void, ref: React.RefObject<HTML
       document.body.style.overflow = ''
       prev?.focus?.()
     }
-  }, [open, onClose, ref])
+  }, [open, ref])
 }
 
 export function Dialog({ open, onClose, title, description, children, footer, size = 'md' }: { open: boolean; onClose: () => void; title: string; description?: ReactNode; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' }) {
@@ -206,7 +209,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
               </button>
             </div>
             <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-            {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-border bg-muted/40 px-5 py-3">{footer}</div>}
+            {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-border bg-muted/40 px-5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">{footer}</div>}
           </motion.div>
         </div>
       )}
@@ -233,7 +236,7 @@ export function Drawer({ open, onClose, title, description, children, footer, si
             animate={{ x: 0 }}
             exit={{ x: side === 'right' ? '100%' : '-100%' }}
             transition={{ type: 'spring', stiffness: 320, damping: 34 }}
-            className={cn('absolute top-0 flex h-full w-full max-w-lg flex-col border-border bg-card shadow-2xl', side === 'right' ? 'right-0 border-l' : 'left-0 border-r')}
+            className={cn('absolute top-0 flex h-full w-[88vw] max-w-lg flex-col border-border bg-card pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-2xl', side === 'right' ? 'right-0 border-l' : 'left-0 border-r')}
           >
             <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
               <div className="flex flex-col gap-1">

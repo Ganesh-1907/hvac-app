@@ -1,0 +1,12 @@
+import { Suspense } from 'react'
+import { SettingsPage } from '@/components/admin/settings'
+
+export const metadata = { title: 'Settings' }
+
+export default function Page() {
+  return (
+    <Suspense>
+      <SettingsPage />
+    </Suspense>
+  )
+}

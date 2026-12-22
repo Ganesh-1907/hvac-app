@@ -1,0 +1,148 @@
+import { expect, test } from '@playwright/test'
+import { as, emailedCode, PASSWORD, sql } from './helpers'
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+
+test('a guest books, signs up with an emailed code, and keeps the booking form', async ({ page, browser }) => {
+  await page.goto('/book?sector=offices')
+  await page.getByRole('button', { name: /AHU/ }).first().click()
+  await page.getByLabel(/Number of/).first().fill('3')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByLabel('City').selectOption({ label: 'Hyderabad' })
+  await page.getByLabel('Locality').selectOption({ label: 'Madhapur' })
+  await page.getByLabel('Site address').fill('Guest Tower')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByLabel('Company name').fill('New Co')
+  await page.getByLabel('Contact name').fill('Nila')
+  await page.getByLabel('Mobile number').fill('9876500000')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByRole('link', { name: 'Create account' }).click()
+
+  const email = `new-${Date.now()}@test.example`
+  await page.getByLabel('Company name').fill('New Co')
+  await page.getByLabel('Your name').fill('Nila')
+  await page.getByLabel('Mobile number').fill('9876500000')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await page.getByLabel('6-digit code').fill(await emailedCode(email))
+  await page.getByRole('button', { name: 'Verify and continue' }).click()
+  await page.waitForURL('**/book')
+  await expect(page.getByText(/Guest Tower/)).toBeVisible()
+
+  // The same draft is waiting on a second device.
+  await expect.poll(() => sql(`select count(*) from booking_drafts d join users u on u.id=d.user_id where u.email='${email}'`)).toBe('1')
+  const other = await (await browser.newContext()).newPage()
+  await other.goto('/login?next=/book')
+  await other.getByLabel('Email').fill(email)
+  await other.getByLabel('Password').fill(PASSWORD)
+  await other.getByRole('button', { name: 'Sign in' }).click()
+  await expect(other.getByText(/Guest Tower/)).toBeVisible()
+
+  // First visit to the home screen: the guide walks through every step, then stays away.
+  await page.goto('/my-bookings')
+  const guide = page.getByRole('dialog')
+  for (const title of ['Start a booking', 'Your bookings', 'Alerts', 'Need this again?']) {
+    await expect(guide.getByRole('heading', { name: title })).toBeVisible()
+    await guide.getByRole('button', { name: /Next|Finish/ }).click()
+  }
+  await expect(guide).toHaveCount(0)
+  await page.reload()
+  await page.waitForTimeout(2000)
+  await expect(guide).toHaveCount(0)
+  await page.getByRole('button', { name: 'Show me how this works' }).click()
+  await expect(guide.getByRole('heading', { name: 'Start a booking' })).toBeVisible()
+})
+
+test('a vendor applies, is rejected, applies again and is approved', async ({ page, browser }) => {
+  const email = `vendor-${Date.now()}@test.example`
+  await page.goto('/signup?role=vendor')
+  await page.getByLabel('Business name').fill('Cool Air')
+  await page.getByLabel('Your name').fill('Ravi')
+  await page.getByLabel('Mobile number').fill('9876511111')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await page.getByLabel('6-digit code').fill(await emailedCode(email))
+  await page.getByRole('button', { name: 'Verify and continue' }).click()
+  await page.waitForURL('**/vendor/application')
+  await page.getByRole('dialog').getByRole('button', { name: 'Skip' }).click()
+  for (const name of ['GST certificate', 'Aadhaar (masked copy)']) {
+    await page.getByLabel(name).setInputFiles({ name: 'scan.png', mimeType: 'image/png', buffer: PNG })
+    await expect(page.getByText('Document uploaded')).toBeVisible()
+    await page.getByRole('button', { name: 'Dismiss' }).click()
+  }
+  await page.getByLabel('GSTIN').fill('29AABCW1234F1Z5')
+  await page.getByLabel('Aadhaar, last 4 digits only').fill('1234')
+  await page.getByLabel('City').selectOption({ label: 'Bangalore' })
+  await page.getByLabel('Locality').selectOption({ index: 1 })
+  await page.getByLabel('Business address').fill('Shop 5, Main Road')
+  await page.getByRole('button', { name: /offices/ }).click()
+  await page.getByRole('button', { name: /AHU/ }).click()
+  await page.getByRole('button', { name: 'Send for approval' }).click()
+  await expect(page.getByText('Your application is being reviewed')).toBeVisible()
+
+  const admin = await as(browser, 'admin')
+  const open = async () => { await admin.goto('/admin/vendor-requests'); await admin.getByText('Cool Air').locator('visible=true').first().click(); await expect(admin.getByText('Verification', { exact: true })).toBeVisible() }
+  await open()
+  const popup = admin.waitForEvent('popup')
+  await admin.getByRole('button', { name: 'Open', exact: true }).first().click()
+  await expect.poll(async () => (await popup).url()).toMatch(/\/api\/files\//)
+  await admin.getByRole('button', { name: 'Reject', exact: true }).click()
+  await admin.getByLabel('Reason').fill('GST copy is not readable')
+  await admin.getByRole('button', { name: 'Reject vendor' }).click()
+  await page.reload()
+  await expect(page.getByText(/GST copy is not readable/)).toBeVisible()
+  await page.getByRole('button', { name: 'Send for approval' }).click()
+  await expect(page.getByText('Your application is being reviewed')).toBeVisible()
+
+  await open()
+  const approve = admin.getByRole('button', { name: 'Approve vendor' })
+  await expect(approve).toBeDisabled()
+  for (const box of await admin.getByRole('checkbox').all()) { await box.click({ force: true }); await expect(box).toBeChecked(); await expect(box).toBeEnabled() }
+  await approve.click()
+  await expect(admin.getByText('Vendor approved')).toBeVisible()
+  await page.reload()
+  await page.waitForURL('**/vendor')
+  await page.getByRole('dialog').getByRole('button', { name: 'Skip' }).click()
+  await expect(page.getByText('Taking orders', { exact: true })).toBeVisible()
+  // The contact person becomes the first technician, so the vendor can receive orders at once.
+  await page.goto('/vendor/team')
+  await expect(page.getByText('Lead technician').locator('visible=true')).toBeVisible()
+})
+
+test('each role is kept out of the others’ pages and data', async ({ browser, page }) => {
+  await page.goto('/admin/finance')
+  await page.waitForURL(/\/login\?next=%2Fadmin%2Ffinance/)
+  const customer = await as(browser, 'customer')
+  await customer.goto('/admin')
+  await expect(customer.getByText(/for .*admin accounts/i)).toBeVisible()
+  expect((await customer.request.get('/api/admin/bookings')).status()).toBe(403)
+  expect((await customer.request.get('/api/vendor/orders?tab=new')).status()).toBe(403)
+  const vendor = await as(browser, 'vendor1')
+  await vendor.goto('/admin')
+  await expect(vendor.getByText(/for .*admin accounts/i)).toBeVisible()
+  expect((await vendor.request.get('/api/admin/vendors')).status()).toBe(403)
+  // A made-up link after login cannot leave the site.
+  await page.goto('/login?next=//evil.example')
+  await page.getByLabel('Email').fill('customer@test.example')
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL('http://localhost:3100/my-bookings')
+})
+
+test('a forgotten password can be changed with an emailed code', async ({ page }) => {
+  sql(`insert into users (email, role, password_hash, email_verified_at) select 'forgot@test.example', 'customer', password_hash, now() from users where email='customer@test.example' on conflict do nothing`)
+  sql(`insert into customers (user_id, company_name, contact_name, phone) select id, 'Forgot Co', 'Fay', '9000000009' from users where email='forgot@test.example' on conflict do nothing`)
+  await page.goto('/forgot-password')
+  await page.getByLabel('Email').fill('forgot@test.example')
+  await page.getByRole('button', { name: 'Send code' }).click()
+  await page.getByLabel('6-digit code').fill(await emailedCode('forgot@test.example'))
+  await page.getByLabel('New password').fill('a-new-password-1')
+  await page.getByRole('button', { name: 'Change password' }).click()
+  await page.waitForURL('**/login')
+  await page.getByLabel('Email').fill('forgot@test.example')
+  await page.getByLabel('Password').fill('a-new-password-1')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL('**/my-bookings')
+})

@@ -1,4 +1,3 @@
-import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google'
 import { AppProviders } from '@/components/providers'
@@ -10,17 +9,20 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakart
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
-  description: 'Book verified HVAC maintenance for factories, hospitals, hotels, malls, cold storage and data centres. Clickable prototype.',
+  description: 'Book verified HVAC maintenance for factories, hospitals, hotels, malls, cold storage and data centres.',
 }
 
 export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#f6f9fc' },
     { media: '(prefers-color-scheme: dark)', color: '#0b1220' },
   ],
 }
 
-const themeScript = `try{if(localStorage.getItem('hvac_theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`
+const themeScript = `if(document.cookie.split('; ').includes('hvac_theme=dark'))document.documentElement.classList.add('dark')`
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -30,8 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <AppProviders>{children}</AppProviders>
-        {process.env.NODE_ENV === 'production' && <Analytics />}
-      </body>
+              </body>
     </html>
   )
 }

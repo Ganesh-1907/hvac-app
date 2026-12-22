@@ -1,26 +1,21 @@
 'use client'
 
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Button, EmptyState, Input, Skeleton } from './kit'
 
 export type Column<T> = { key: string; header: string; cell: (row: T) => ReactNode; sort?: (row: T) => string | number; className?: string }
 
 export function DataTable<T>({
-  rows, columns, search, pageSize = 10, onRowClick, empty = 'No records match your filters.', toolbar, rowKey, initialSort,
+  rows, columns, search, pageSize = 10, onRowClick, empty = 'No records match your filters.', toolbar, rowKey, initialSort, loading,
 }: {
   rows: T[]; columns: Column<T>[]; search?: (row: T) => string; pageSize?: number; onRowClick?: (row: T) => void
-  empty?: string; toolbar?: ReactNode; rowKey: (row: T) => string; initialSort?: { key: string; dir: 'asc' | 'desc' }
+  empty?: string; toolbar?: ReactNode; rowKey: (row: T) => string; initialSort?: { key: string; dir: 'asc' | 'desc' }; loading?: boolean
 }) {
   const [q, setQ] = useState('')
   const [page, setPage] = useState(0)
   const [sort, setSort] = useState(initialSort)
-  const [loading, setLoading] = useState(true)
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 350)
-    return () => clearTimeout(t)
-  }, [])
   const filtered = useMemo(() => {
     let list = rows
     if (search && q.trim()) list = list.filter((r) => search(r).toLowerCase().includes(q.trim().toLowerCase()))
@@ -52,7 +47,25 @@ export function DataTable<T>({
           {toolbar}
         </div>
       )}
-      <div className="overflow-x-auto">
+      {/* Phones get one card per row, so nothing scrolls sideways. */}
+      <ul className="flex flex-col md:hidden">
+        {loading && [0, 1, 2].map((i) => <li key={i} className="border-b border-border p-4"><Skeleton className="h-16" /></li>)}
+        {!loading && view.map((r) => {
+          const [first, ...rest] = columns
+          const body = (
+            <>
+              <div className="font-medium">{first.cell(r)}</div>
+              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5 text-sm">
+                {rest.map((c) => <div key={c.key} className="contents">{c.header && <dt className="text-xs text-muted-foreground">{c.header}</dt>}<dd className={cn('min-w-0 break-words text-right', !c.header && 'col-span-2')}>{c.cell(r)}</dd></div>)}
+              </dl>
+            </>
+          )
+          const cls = 'flex w-full flex-col gap-2.5 p-4 text-left'
+          return <li key={rowKey(r)} className="border-b border-border last:border-0">{onRowClick ? <div role="button" tabIndex={0} className={cn(cls, 'cursor-pointer active:bg-muted/60')} onClick={() => onRowClick(r)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onRowClick(r)}>{body}</div> : <div className={cls}>{body}</div>}</li>
+        })}
+      </ul>
+      {!loading && !view.length && <div className="md:hidden"><EmptyState title="Nothing here yet" description={empty} /></div>}
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/40">
@@ -90,7 +103,7 @@ export function DataTable<T>({
                   <tr
                     key={rowKey(r)}
                     onClick={onRowClick ? () => onRowClick(r) : undefined}
-                    onKeyDown={onRowClick ? (e) => e.key === 'Enter' && onRowClick(r) : undefined}
+                    onKeyDown={onRowClick ? (e) => e.key === 'Enter' && e.target === e.currentTarget && onRowClick(r) : undefined}
                     tabIndex={onRowClick ? 0 : undefined}
                     className={cn('border-b border-border last:border-0', onRowClick && 'cursor-pointer transition hover:bg-muted/50 focus-visible:bg-muted/50')}
                   >

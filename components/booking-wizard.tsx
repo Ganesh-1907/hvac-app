@@ -1,70 +1,87 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, CreditCard, Landmark, Minus, Plus, Smartphone, Trash2, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Minus, Plus, ShieldCheck, Trash2, Wallet } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
-import { createBooking, payBooking, type Draft } from '@/lib/actions'
-import { CITIES, DRAFT_KEY, SLOTS } from '@/lib/config'
-import { slotAvailability } from '@/lib/matching'
-import { priceItems, rateFor } from '@/lib/pricing'
-import { useStore } from '@/lib/store'
-import type { BookingItem } from '@/lib/types'
-import { addDays, cn, dateKey, fmtDate, GST_RE, inr, PHONE_RE, slotStart } from '@/lib/utils'
+import { useEffect, useRef, useState } from 'react'
+import { api, ApiError } from '@/lib/api'
+import { SLOTS } from '@/lib/config'
+import { useAct, useApi, useCities, useMe, useNow, usePublicSettings, useSectors, useSectorServices } from '@/lib/hooks'
+import type { BookingItem, CustomerBooking, Price, Sector, Service } from '@/lib/types'
+import { addDays, cn, fmtDate, GST_RE, inr, PHONE_RE, slotStart, today } from '@/lib/utils'
+import type { Profile } from './account'
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, Textarea } from './kit'
+import { usePay } from './pay'
 import { SectorIcon } from './sector-icon'
+import { Loading } from './shell'
 import { PriceBreakdown } from './status'
 
 const STEPS = ['Sector', 'Services', 'Site & slot', 'Contact', 'Review & pay']
 
-const blank = (): Draft => ({ sectorId: '', items: [], city: 'Hyderabad', locality: 'HITEC City', address: '', lat: 17.4474, lng: 78.3762, date: addDays(dateKey(Date.now()), 1), slot: 0, contactName: '', contactPhone: '', gst: '', notes: '' })
+type Draft = { sectorId: string; items: BookingItem[]; cityId: string; localityId: string; address: string; date: string; slot: number; companyName: string; contactName: string; contactPhone: string; gstin: string; notes: string }
+type Saved = { draft: Draft; step: number }
+const blank = (): Draft => ({ sectorId: '', items: [], cityId: '', localityId: '', address: '', date: addDays(today(), 1), slot: 0, companyName: '', contactName: '', contactPhone: '', gstin: '', notes: '' })
+/** A guest's booking lives only in memory while they sign in. After that it is saved to their account. */
+const guest: { saved: Saved | null } = { saved: null }
+const keepGuest = (x: Saved | null) => { guest.saved = x }
+/** Smallest first. */
+const sizesOf = (s: Service) => Object.entries(s.sizes ?? {}).sort((a, b) => a[1] - b[1]).map(([name]) => name)
+const rateFor = (s: Service, sector?: Sector) => Math.round((s.price * (sector?.factor ?? 1)) / 100) * 100
 
 export function BookingWizard() {
-  const { data, session, setSession, act, toast } = useStore()
-  const router = useRouter()
+  const { me, loading } = useMe()
+  const customer = me?.role === 'customer'
+  // Read once: later saves must not overwrite what is being typed.
+  const saved = useQuery<{ data: Saved | null }>({ queryKey: ['draft', me?.userId], queryFn: () => api.get('/booking-drafts/current'), enabled: customer, staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false })
+  const profile = useApi<Profile>(customer ? '/customer/profile' : null)
   const params = useSearchParams()
-  const [step, setStep] = useState(0)
+  if (loading || (customer && (saved.isPending || profile.isPending))) return <Loading />
+  const from = guest.saved ?? saved.data?.data ?? null
+  const p = profile.data
+  const draft: Draft = { ...blank(), ...from?.draft }
+  if (p) Object.assign(draft, { companyName: draft.companyName || p.companyName, contactName: draft.contactName || p.contactName, contactPhone: draft.contactPhone || p.phone, gstin: draft.gstin || p.gstin, address: draft.address || p.address })
+  if (draft.date < today()) draft.date = addDays(today(), 1)
+  let step = Math.min(from?.step ?? 0, STEPS.length - 1)
+  const sector = params.get('sector')
+  if (sector && sector !== draft.sectorId) { Object.assign(draft, { sectorId: sector, items: [] }); step = 1 }
+  return <Wizard key={me?.userId ?? 'guest'} start={{ draft, step }} customer={customer} otherRole={!!me && !customer} />
+}
+
+function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolean; otherRole: boolean }) {
+  const router = useRouter()
+  const { run, busy } = useAct()
+  const [step, setStep] = useState(start.step)
   const [dir, setDir] = useState(1)
-  const [draft, setDraft] = useState<Draft>(blank)
+  const [draft, setDraft] = useState(start.draft)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [method, setMethod] = useState('UPI')
-  const [paying, setPaying] = useState(false)
-  const [loaded, setLoaded] = useState(false)
-  const customer = data.customers.find((c) => c.id === session.customerId)
+  const [created, setCreated] = useState<string | null>(null)
+  const booked = useRef(false)
+  const now = useNow(15_000)
+  const { pay: openPay, paying, dialog, testing } = usePay((n) => router.push(`/my-bookings/detail?id=${n}`))
+  const sectors = useSectors()
+  const cities = useCities()
+  const settings = usePublicSettings()
+  const services = useSectorServices(draft.sectorId) ?? []
 
   useEffect(() => {
-    let d = blank()
-    try {
-      const saved = localStorage.getItem(DRAFT_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        d = { ...d, ...parsed.draft }
-        setStep(parsed.step ?? 0)
-      }
-    } catch {}
-    const sector = params.get('sector')
-    if (sector && sector !== d.sectorId) {
-      d = { ...d, sectorId: sector, items: [] }
-      setStep(1)
-    }
-    setDraft(d)
-    setLoaded(true)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (loaded) localStorage.setItem(DRAFT_KEY, JSON.stringify({ draft, step }))
-  }, [draft, step, loaded])
-
-  useEffect(() => {
-    if (customer && !draft.contactName && loaded)
-      setDraft((d) => ({ ...d, contactName: customer.contactName, contactPhone: customer.phone, gst: customer.gst, address: d.address || customer.address }))
-  }, [customer, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!customer) { keepGuest({ draft, step }); return }
+    if (booked.current) return
+    const t = setTimeout(() => { if (!booked.current) api.put('/booking-drafts/current', { data: { draft, step } }).then(() => keepGuest(null)).catch(() => {}) }, 700)
+    return () => clearTimeout(t)
+  }, [draft, step, customer])
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
-  const sector = data.sectors.find((s) => s.id === draft.sectorId)
-  const services = data.services.filter((s) => s.active && s.sectors.includes(draft.sectorId))
-  const price = useMemo(() => priceItems(data.services, draft.sectorId, draft.items, data.settings.gst), [data.services, draft.sectorId, draft.items, data.settings.gst])
-  const city = CITIES.find((c) => c.name === draft.city)!
+  const sector = sectors?.find((s) => s.id === draft.sectorId)
+  const city = cities?.find((c) => c.id === draft.cityId)
+  // The server calculates every price. This only asks for it.
+  const countable = draft.items.filter((i) => (i.bundle ? i.bundle.some((b) => b.count > 0) : i.qty > 0 && i.qty <= 100000))
+  const quoteBody = { sectorId: draft.sectorId, items: countable }
+  const quote = useQuery<Price & { gstPct: number }, ApiError>({ queryKey: ['quote', quoteBody], queryFn: () => api.post('/pricing/quote', quoteBody), enabled: countable.length > 0, placeholderData: (x) => x })
+  const slotBody = { sectorId: draft.sectorId, items: countable, localityId: draft.localityId }
+  const free = useQuery<{ date: string; slots: { vendors: number; past: boolean }[] }[], ApiError>({ queryKey: ['availability', slotBody], queryFn: () => api.post('/availability', slotBody), enabled: step === 2 && countable.length > 0 && !!draft.localityId })
+  const price = countable.length ? quote.data : undefined
 
   const validate = (s: number) => {
     const e: Record<string, string> = {}
@@ -72,21 +89,22 @@ export function BookingWizard() {
     if (s === 1) {
       if (!draft.items.length) e.items = 'Add at least one service.'
       draft.items.forEach((i, k) => {
-        const svc = data.services.find((x) => x.id === i.serviceId)
-        if (svc?.isBundle) {
-          if (!i.bundle?.some((b) => b.count > 0)) e[`q${k}`] = 'Add equipment counts to the AMC bundle.'
+        if (i.bundle) {
+          if (!i.bundle.some((b) => b.count > 0)) e[`q${k}`] = 'Add equipment counts to the AMC bundle.'
         } else if (!(i.qty > 0)) e[`q${k}`] = 'Quantity must be at least 1.'
         else if (i.qty > 100000) e[`q${k}`] = 'Quantity looks too large.'
       })
     }
     if (s === 2) {
+      if (!draft.localityId) e.localityId = 'Choose your city and locality.'
       if (draft.address.trim().length < 5) e.address = 'Enter the site address.'
-      if (slotStart(draft.date, draft.slot) < Date.now()) e.slot = 'This slot has already started. Pick a later one.'
+      if (slotStart(draft.date, draft.slot) < now) e.slot = 'This slot has already started. Pick a later one.'
     }
     if (s === 3) {
+      if (draft.companyName.trim().length < 2) e.companyName = 'Enter the company name for the invoice.'
       if (draft.contactName.trim().length < 2) e.contactName = 'Enter the site contact name.'
       if (!PHONE_RE.test(draft.contactPhone)) e.contactPhone = 'Enter a valid 10-digit Indian mobile number.'
-      if (draft.gst && !GST_RE.test(draft.gst.toUpperCase())) e.gst = 'GSTIN format looks wrong, for example 36AABCW1234F1Z5.'
+      if (draft.gstin && !GST_RE.test(draft.gstin)) e.gstin = 'GSTIN format looks wrong, for example 36AABCW1234F1Z5.'
     }
     setErrors(e)
     return !Object.keys(e).length
@@ -99,45 +117,44 @@ export function BookingWizard() {
   }
 
   const addService = (id: string) => {
-    const s = data.services.find((x) => x.id === id)!
+    const s = services.find((x) => x.id === id)!
     if (draft.items.some((i) => i.serviceId === id)) return
     const item: BookingItem = s.isBundle
       ? { serviceId: id, qty: 1, equipment: s.equipment[0], bundle: services.filter((x) => !x.isBundle).slice(0, 3).map((x) => ({ serviceId: x.id, count: 0 })) }
-      : { serviceId: id, qty: s.unit === 'per TR' ? 100 : s.unit === 'per sq ft' ? 500 : 1, equipment: s.equipment[0], size: s.sizes?.[0] }
+      : { serviceId: id, qty: s.unit === 'per TR' ? 100 : s.unit === 'per sq ft' ? 500 : 1, equipment: s.equipment[0], size: s.sizes ? sizesOf(s)[0] : undefined }
     set({ items: [...draft.items, item] })
   }
   const updateItem = (k: number, patch: Partial<BookingItem>) => set({ items: draft.items.map((i, x) => (x === k ? { ...i, ...patch } : i)) })
 
-  const pay = () => {
-    if (!customer) return
-    setPaying(true)
-    setTimeout(() => {
-      const created = act((d, c) => createBooking(d, c, customer.id, { ...draft, gst: draft.gst.toUpperCase() }), { silent: true })
-      if (!created.ok) {
-        toast(created.message!, 'error')
-        setPaying(false)
-        return
-      }
-      const r = act((d, c) => payBooking(d, c, created.id!, method), { silent: true })
-      localStorage.removeItem(DRAFT_KEY)
-      toast(r.ok ? 'Booking confirmed' : r.message!, r.ok ? 'success' : 'error', r.ok ? `${created.id} is being matched with the nearest vendor.` : undefined)
-      router.push(`/my-bookings/${created.id}`)
-    }, 1100)
+  const confirm = async () => {
+    if (created) return openPay(created)
+    for (const n of [0, 1, 2, 3]) if (!validate(n)) { setDir(-1); setStep(n); return }
+    booked.current = true
+    const r = await run('book', () => api.post<CustomerBooking>('/bookings', draft))
+    if (!r.ok) {
+      booked.current = false
+      setErrors(r.error.fields)
+      const f = Object.keys(r.error.fields)
+      if (f.some((k) => ['slot', 'date', 'localityId', 'address'].includes(k))) setStep(2)
+      else if (f.some((k) => ['companyName', 'contactName', 'contactPhone', 'gstin'].includes(k))) setStep(3)
+      return
+    }
+    keepGuest(null)
+    if (r.data.status !== 'unpaid') return router.push(`/my-bookings/detail?id=${r.data.number}`)
+    setCreated(r.data.number)
+    await openPay(r.data.number)
   }
-
-  const dates = Array.from({ length: 14 }, (_, i) => addDays(dateKey(Date.now()), i))
-  const availability = (date: string, slot: number) =>
-    draft.items.length ? slotAvailability(data, { sectorId: draft.sectorId, items: draft.items, lat: draft.lat, lng: draft.lng, date, slot, offered: [] }) : 0
+  const dates = Array.from({ length: 14 }, (_, i) => addDays(today(), i))
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader eyebrow="New booking" title="Book an HVAC service" description="Your progress is saved automatically, so you can leave and come back." />
+      <PageHeader eyebrow="New booking" title="Book an HVAC service" description={customer ? 'Your progress is saved to your account, so you can leave and come back.' : 'Check prices first. You only sign in at the end.'} />
       <ol className="flex gap-2 overflow-x-auto pb-1" aria-label="Booking steps">
         {STEPS.map((s, i) => (
           <li key={s} className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              disabled={i > step}
+              disabled={i > step || !!created}
               onClick={() => go(i)}
               aria-current={i === step ? 'step' : undefined}
               className={cn('flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium transition', i === step ? 'bg-brand text-primary-foreground' : i < step ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}
@@ -158,8 +175,8 @@ export function BookingWizard() {
                 <Card>
                   <CardHeader title="Which kind of facility?" description="Services and prices adjust to the sector you pick." />
                   <div className="grid gap-3 p-5 sm:grid-cols-2" role="radiogroup" aria-label="Sector">
-                    {data.sectors.map((s) => {
-                      const on = data.settings.enabledSectors.includes(s.id)
+                    {sectors?.map((s) => {
+                      const on = s.enabled
                       const selected = draft.sectorId === s.id
                       return (
                         <button
@@ -195,7 +212,7 @@ export function BookingWizard() {
 
               {step === 1 && (
                 <Card>
-                  <CardHeader title={`Services for ${sector?.short}`} description="Add one or more services, then set equipment type and quantity." />
+                  <CardHeader title={sector ? `Services for ${sector.short}` : 'Services'} description="Add one or more services, then set equipment type and quantity." />
                   <div className="flex flex-col gap-5 p-5">
                     <div className="flex flex-wrap gap-2">
                       {services.map((s) => {
@@ -203,7 +220,7 @@ export function BookingWizard() {
                         return (
                           <button key={s.id} type="button" onClick={() => addService(s.id)} disabled={added} className={cn('flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition', added ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:border-primary/50')}>
                             {added ? <Check className="size-3.5" /> : <Plus className="size-3.5" />} {s.name}
-                            <span className="text-xs text-muted-foreground">{inr(rateFor(s, draft.sectorId))} {s.unit}</span>
+                            <span className="text-xs text-muted-foreground">{inr(rateFor(s, sector))} {s.unit}</span>
                           </button>
                         )
                       })}
@@ -211,14 +228,15 @@ export function BookingWizard() {
                     {errors.items && <p role="alert" className="text-sm text-destructive">{errors.items}</p>}
                     <AnimatePresence initial={false}>
                       {draft.items.map((item, k) => {
-                        const s = data.services.find((x) => x.id === item.serviceId)!
+                        const s = services.find((x) => x.id === item.serviceId)
+                        if (!s) return null
                         return (
                           <motion.div key={item.serviceId} layout initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
                             <div className="flex flex-col gap-4 rounded-2xl border border-border bg-muted/30 p-4">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex flex-col">
                                   <span className="font-semibold">{s.name}</span>
-                                  <span className="text-xs text-muted-foreground">{inr(rateFor(s, draft.sectorId))} {s.unit}</span>
+                                  <span className="text-xs text-muted-foreground">{inr(rateFor(s, sector))} {s.unit}</span>
                                 </div>
                                 <Button size="icon" variant="ghost" aria-label={`Remove ${s.name}`} onClick={() => set({ items: draft.items.filter((_, x) => x !== k) })}>
                                   <Trash2 />
@@ -249,7 +267,7 @@ export function BookingWizard() {
                                   {s.sizes && (
                                     <Field label="Size" htmlFor={`sz-${k}`}>
                                       <Select id={`sz-${k}`} value={item.size} onChange={(e) => updateItem(k, { size: e.target.value })}>
-                                        {s.sizes.map((x) => <option key={x}>{x}</option>)}
+                                        {sizesOf(s).map((x) => <option key={x}>{x}</option>)}
                                       </Select>
                                     </Field>
                                   )}
@@ -274,19 +292,15 @@ export function BookingWizard() {
                   <div className="flex flex-col gap-5 p-5">
                     <div className="grid gap-3 sm:grid-cols-2">
                       <Field label="City" htmlFor="city">
-                        <Select id="city" value={draft.city} onChange={(e) => {
-                          const c = CITIES.find((x) => x.name === e.target.value)!
-                          set({ city: c.name, locality: c.localities[0].name, lat: c.localities[0].lat, lng: c.localities[0].lng })
-                        }}>
-                          {CITIES.map((c) => <option key={c.name}>{c.name}</option>)}
+                        <Select id="city" value={draft.cityId} onChange={(e) => set({ cityId: e.target.value, localityId: '' })}>
+                          <option value="" disabled>Choose a city</option>
+                          {cities?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </Select>
                       </Field>
-                      <Field label="Locality" htmlFor="loc">
-                        <Select id="loc" value={draft.locality} onChange={(e) => {
-                          const l = city.localities.find((x) => x.name === e.target.value)!
-                          set({ locality: l.name, lat: l.lat, lng: l.lng })
-                        }}>
-                          {city.localities.map((l) => <option key={l.name}>{l.name}</option>)}
+                      <Field label="Locality" htmlFor="loc" error={errors.localityId}>
+                        <Select id="loc" value={draft.localityId} disabled={!city} aria-invalid={!!errors.localityId} onChange={(e) => set({ localityId: e.target.value })}>
+                          <option value="" disabled>{city ? 'Choose a locality' : 'Choose a city first'}</option>
+                          {city?.localities.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                         </Select>
                       </Field>
                     </div>
@@ -305,12 +319,13 @@ export function BookingWizard() {
                     </div>
                     <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Time slot">
                       {SLOTS.map((s) => {
-                        const n = availability(draft.date, s.id)
-                        const past = slotStart(draft.date, s.id) < Date.now()
+                        const at = free.data?.find((x) => x.date === draft.date)?.slots[s.id]
+                        const n = at?.vendors ?? 0
+                        const past = at?.past ?? false
                         return (
                           <button key={s.id} type="button" role="radio" aria-checked={draft.slot === s.id} disabled={past} onClick={() => set({ slot: s.id })} className={cn('flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition disabled:opacity-40', draft.slot === s.id ? 'ring-brand' : 'border-border hover:border-primary/40')}>
                             <span className="text-sm font-semibold">{s.label}</span>
-                            <span className={cn('text-xs', past ? 'text-muted-foreground' : n ? 'text-success' : 'text-destructive')}>{past ? 'Slot passed' : n ? `${n} vendor${n > 1 ? 's' : ''} available` : 'No vendor in range, you can still book'}</span>
+                            <span className={cn('text-xs', past || !at ? 'text-muted-foreground' : n ? 'text-success' : 'text-destructive')}>{past ? 'Slot passed' : !at ? (draft.localityId ? 'Checking vendors…' : 'Choose a locality') : n ? `${n} vendor${n > 1 ? 's' : ''} available` : 'No vendor in range, you can still book'}</span>
                           </button>
                         )
                       })}
@@ -324,14 +339,17 @@ export function BookingWizard() {
                 <Card>
                   <CardHeader title="Site contact and billing" description="The technician will call this number on arrival." />
                   <div className="grid gap-4 p-5 sm:grid-cols-2">
+                    <Field label="Company name" htmlFor="co" error={errors.companyName}>
+                      <Input id="co" value={draft.companyName} aria-invalid={!!errors.companyName} onChange={(e) => set({ companyName: e.target.value })} />
+                    </Field>
                     <Field label="Contact name" htmlFor="cn" error={errors.contactName}>
                       <Input id="cn" value={draft.contactName} aria-invalid={!!errors.contactName} onChange={(e) => set({ contactName: e.target.value })} />
                     </Field>
                     <Field label="Mobile number" htmlFor="cp" error={errors.contactPhone}>
                       <Input id="cp" inputMode="numeric" maxLength={10} value={draft.contactPhone} aria-invalid={!!errors.contactPhone} onChange={(e) => set({ contactPhone: e.target.value.replace(/\D/g, '') })} placeholder="98480 12345" />
                     </Field>
-                    <Field label="GSTIN (optional)" htmlFor="gst" error={errors.gst} hint="Add it to claim input tax credit on the invoice.">
-                      <Input id="gst" value={draft.gst} aria-invalid={!!errors.gst} onChange={(e) => set({ gst: e.target.value.toUpperCase() })} maxLength={15} />
+                    <Field label="GSTIN (optional)" htmlFor="gst" error={errors.gstin} hint="Add it to claim input tax credit on the invoice.">
+                      <Input id="gst" value={draft.gstin} aria-invalid={!!errors.gstin} onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} maxLength={15} />
                     </Field>
                     <Field label="Notes for the vendor (optional)" htmlFor="nt" className="sm:col-span-2">
                       <Textarea id="nt" value={draft.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="Access instructions, gate pass, plant room location" />
@@ -342,36 +360,23 @@ export function BookingWizard() {
 
               {step === 4 && (
                 <Card>
-                  <CardHeader title="Review and pay" description={data.settings.paymentFlow === 'A' ? 'Payment is captured now and held until the job is complete.' : 'No payment now. You pay the vendor after the job.'} />
+                  <CardHeader title="Review and pay" description={settings?.paymentFlow !== 'B' ? 'Check everything, then pay to confirm.' : 'No payment now. You pay the vendor after the job.'} />
                   <div className="flex flex-col gap-5 p-5">
                     <dl className="grid gap-4 text-sm sm:grid-cols-2">
                       <div><dt className="text-muted-foreground">Sector</dt><dd className="font-medium">{sector?.name}</dd></div>
-                      <div><dt className="text-muted-foreground">Site</dt><dd className="font-medium">{draft.address}, {draft.locality}, {draft.city}</dd></div>
+                      <div><dt className="text-muted-foreground">Site</dt><dd className="font-medium">{draft.address}, {city?.localities.find((l) => l.id === draft.localityId)?.name}, {city?.name}</dd></div>
                       <div><dt className="text-muted-foreground">Slot</dt><dd className="font-medium">{fmtDate(draft.date)} · {SLOTS[draft.slot].label}</dd></div>
                       <div><dt className="text-muted-foreground">Contact</dt><dd className="font-medium">{draft.contactName} · {draft.contactPhone}</dd></div>
                     </dl>
                     {!customer ? (
                       <div className="flex flex-col gap-3 rounded-2xl border border-dashed border-primary/40 bg-primary/5 p-4">
-                        <p className="text-sm font-medium">Sign in as a customer to confirm this booking.</p>
-                        <Select aria-label="Customer account" defaultValue="" onChange={(e) => setSession({ role: 'customer', customerId: e.target.value })}>
-                          <option value="" disabled>Choose a demo customer…</option>
-                          {data.customers.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.city}</option>)}
-                        </Select>
+                        <p className="text-sm font-medium">{otherRole ? 'You are signed in with a vendor or admin account. Sign out, then use a customer account to book.' : 'Sign in or create an account to confirm. Your booking stays filled in.'}</p>
+                        {!otherRole && <div className="flex flex-wrap gap-2"><Link href="/signup?next=/book" className="inline-flex h-10 items-center rounded-xl bg-brand px-4 text-sm font-medium text-primary-foreground">Create account</Link><Link href="/login?next=/book" className="inline-flex h-10 items-center rounded-xl border border-border bg-card px-4 text-sm font-medium">Sign in</Link></div>}
                       </div>
-                    ) : data.settings.paymentFlow === 'A' ? (
-                      <div className="flex flex-col gap-2">
-                        <span className="text-sm font-medium">Payment method</span>
-                        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Payment method">
-                          {[{ id: 'UPI', icon: Smartphone }, { id: 'Card', icon: CreditCard }, { id: 'Net banking', icon: Landmark }].map((m) => (
-                            <button key={m.id} type="button" role="radio" aria-checked={method === m.id} onClick={() => setMethod(m.id)} className={cn('flex items-center gap-2 rounded-xl border p-3 text-sm font-medium transition', method === m.id ? 'ring-brand' : 'border-border hover:border-primary/40')}>
-                              <m.icon className="size-4 text-primary" /> {m.id}
-                            </button>
-                          ))}
-                        </div>
-                        {data.settings.paymentFailure && <p className="text-xs text-warning">Demo: payment failure simulation is on.</p>}
-                      </div>
+                    ) : settings?.paymentFlow !== 'B' ? (
+                      <div className="flex items-center gap-3 rounded-xl bg-secondary p-3 text-sm"><ShieldCheck className="size-4 shrink-0 text-primary" /> Pay by UPI, card or net banking in the next step.</div>
                     ) : (
-                      <div className="flex items-center gap-3 rounded-xl bg-secondary p-3 text-sm"><Wallet className="size-4 text-primary" /> Pay the vendor after the service is complete (Option B).</div>
+                      <div className="flex items-center gap-3 rounded-xl bg-secondary p-3 text-sm"><Wallet className="size-4 shrink-0 text-primary" /> Pay the vendor after the service is complete.</div>
                     )}
                   </div>
                 </Card>
@@ -379,7 +384,7 @@ export function BookingWizard() {
             </motion.div>
           </AnimatePresence>
           <div className="mt-4 flex items-center justify-between gap-2">
-            <Button variant="outline" onClick={() => go(step - 1)} disabled={step === 0}>
+            <Button variant="outline" onClick={() => go(step - 1)} disabled={step === 0 || !!created}>
               <ArrowLeft /> Back
             </Button>
             {step < 4 ? (
@@ -387,17 +392,19 @@ export function BookingWizard() {
                 Continue <ArrowRight />
               </Button>
             ) : (
-              <Button size="lg" onClick={pay} loading={paying} disabled={!customer}>
-                {data.settings.paymentFlow === 'A' ? `Pay ${inr(price.total)}` : 'Confirm booking'}
+              <Button size="lg" onClick={confirm} loading={busy === 'book' || paying || testing} disabled={!customer || !price}>
+                {settings?.paymentFlow !== 'B' ? `Pay ${price ? inr(price.total) : ''}` : 'Confirm booking'}
               </Button>
             )}
           </div>
+          {created && !testing && <p className="mt-3 rounded-xl bg-muted p-3 text-sm">{created} is saved and held for you. <Link className="font-medium text-primary" href={`/my-bookings/detail?id=${created}`}>Open booking</Link></p>}
+          {dialog}
         </div>
 
         <Card className="lg:sticky lg:top-24">
           <CardHeader title="Price summary" description={sector ? sector.name : 'Pick a sector to start'} />
           <div className="p-5">
-            {draft.items.length ? <PriceBreakdown price={price} gstPct={data.settings.gst} animated /> : <p className="text-sm text-muted-foreground">Add services to see the price with GST.</p>}
+            {quote.error ? <p role="alert" className="text-sm text-destructive">{quote.error.message}</p> : price ? <PriceBreakdown price={price} gstPct={price.gstPct} animated /> : <p className="text-sm text-muted-foreground">Add services to see the price with GST.</p>}
           </div>
         </Card>
       </div>
