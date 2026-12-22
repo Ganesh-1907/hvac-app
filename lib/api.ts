@@ -13,32 +13,36 @@ let store: TokenStore = { load: async () => memory, save: async (t) => { memory 
 /** Call once at app start with a Capacitor secure-storage adapter. Until then, app logins last until it closes. */
 export const setTokenStore = (s: TokenStore) => { store = s }
 
-let refreshing: Promise<Tokens | null> | null = null
-async function appToken(force = false): Promise<string | null> {
+let current: Promise<Tokens | null> | null = null
+/** One at a time, including reading the store: a refresh token works only once, and a slow store could hand out an old one. */
+const freshTokens = (rejected?: string) => (current ??= (async () => {
   const t = await store.load()
-  if (!t) return null
-  if (!force && new Date(t.expiresAt).getTime() - Date.now() > 30_000) return t.accessToken
-  // One refresh at a time: a refresh token works only once.
-  refreshing ??= (async () => {
-    const res = await fetch(`${BASE}/api/auth/token/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client': 'app' }, body: JSON.stringify({ refreshToken: t.refreshToken }) })
-    const next = res.ok ? ((await res.json()) as Tokens) : null
-    if (next || res.status === 401) await store.save(next)
-    return next
-  })().finally(() => { refreshing = null })
-  return (await refreshing)?.accessToken ?? null
+  if (!t || (t.accessToken !== rejected && new Date(t.expiresAt).getTime() - Date.now() > 30_000)) return t
+  const res = await fetch(`${BASE}/api/auth/token/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client': 'app' }, body: JSON.stringify({ refreshToken: t.refreshToken }) })
+  const next = res.ok ? ((await res.json()) as Tokens) : null
+  if (next || res.status === 401) await store.save(next)
+  return next
+})().finally(() => { current = null }))
+/** `rejected` is a token the server just refused, so that one is never returned again. */
+async function appToken(rejected?: string): Promise<string | null> {
+  let t = await freshTokens(rejected)
+  // This may have joined a check that did not know about the refusal.
+  if (t && t.accessToken === rejected) t = await freshTokens(rejected)
+  return t?.accessToken ?? null
 }
 
 async function send(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
   const headers = new Headers(init.headers)
+  let token: string | null = null
   if (IS_APP) {
     headers.set('X-Client', 'app')
-    const token = await appToken().catch(() => null)
+    token = await appToken().catch(() => null)
     if (token) headers.set('Authorization', `Bearer ${token}`)
   }
   let res: Response
   try { res = await fetch(`${BASE}/api${path}`, { ...init, headers, credentials: IS_APP ? 'omit' : 'same-origin' }) }
   catch { throw new ApiError(0, 'offline', 'Could not connect. Check your internet and try again.') }
-  if (IS_APP && retry && res.status === 401 && headers.has('Authorization') && (await appToken(true).catch(() => null))) return send(path, init, false)
+  if (IS_APP && retry && res.status === 401 && token && (await appToken(token).catch(() => null))) return send(path, init, false)
   if (res.ok) return res
   const e = await res.json().catch(() => null)
   throw new ApiError(res.status, e?.code ?? 'error', e?.message ?? 'Something went wrong. Please try again.', e?.fields)

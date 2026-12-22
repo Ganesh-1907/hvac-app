@@ -57,7 +57,11 @@ export async function acceptAndAssign(page: Page, number: string) {
   const d = page.getByRole('dialog', { name: 'Choose a technician' })
   await d.getByRole('radio').first().click()
   await d.getByRole('button', { name: 'Assign' }).click()
-  await expect(page.getByRole('button', { name: 'Start work' })).toBeVisible()
+  // Days ahead of the visit, work cannot start. Then bring the visit close.
+  await expect(page.getByText(/You can start from 24 hours before/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start work' })).toBeDisabled()
+  sql(`update bookings set date = date - 30 where number='${number}'`)
+  await expect(page.getByRole('button', { name: 'Start work' })).toBeEnabled()
 }
 export async function finish(page: Page) {
   await page.getByRole('button', { name: 'Complete job' }).click()

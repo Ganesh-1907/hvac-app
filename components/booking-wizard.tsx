@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Minus, Plus, ShieldCheck, Trash2, Wallet } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
@@ -63,7 +63,9 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
   const sectors = useSectors()
   const cities = useCities()
   const settings = usePublicSettings()
-  const services = useSectorServices(draft.sectorId) ?? []
+  const loaded = useSectorServices(draft.sectorId)
+  const services = loaded ?? []
+  const qc = useQueryClient()
 
   useEffect(() => {
     if (!customer) { keepGuest({ draft, step }); return }
@@ -82,6 +84,17 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
   const slotBody = { sectorId: draft.sectorId, items: countable, localityId: draft.localityId }
   const free = useQuery<{ date: string; slots: { vendors: number; past: boolean }[] }[], ApiError>({ queryKey: ['availability', slotBody], queryFn: () => api.post('/availability', slotBody), enabled: step === 2 && countable.length > 0 && !!draft.localityId })
   const price = countable.length ? quote.data : undefined
+  // A saved booking can hold a service that has been switched off since.
+  const offered = (id: string) => !loaded || loaded.some((s) => s.id === id)
+  const gone = draft.items.some((i) => !offered(i.serviceId) || i.bundle?.some((b) => !offered(b.serviceId)))
+  const removeGone = () => {
+    set({ items: draft.items.filter((i) => offered(i.serviceId)).map((i) => (i.bundle ? { ...i, bundle: i.bundle.filter((b) => offered(b.serviceId)) } : i)) })
+    setErrors({})
+    setDir(-1)
+    setStep(1)
+  }
+  const refused = !!quote.error
+  useEffect(() => { if (refused) void qc.invalidateQueries({ queryKey: [`/sectors/${draft.sectorId}/services`] }) }, [refused, draft.sectorId, qc])
 
   const validate = (s: number) => {
     const e: Record<string, string> = {}
@@ -166,6 +179,13 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
           </li>
         ))}
       </ol>
+
+      {gone && (
+        <Card role="alert" className="flex flex-wrap items-center justify-between gap-3 border-warning/50 p-4">
+          <span className="flex items-center gap-3 text-sm"><AlertTriangle className="size-5 shrink-0 text-warning" /> A service you picked earlier is no longer available. Remove it to continue.</span>
+          <Button variant="outline" onClick={removeGone}><Trash2 /> Remove it</Button>
+        </Card>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
         <div className="min-w-0 overflow-hidden">

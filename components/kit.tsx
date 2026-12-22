@@ -154,6 +154,8 @@ function useEscape(open: boolean, close: () => void, ref: React.RefObject<HTMLEl
     if (!open) return
     const prev = document.activeElement as HTMLElement | null
     const t = setTimeout(() => {
+      // Someone quick is already typing in another field: leave the cursor there.
+      if (ref.current?.contains(document.activeElement)) return
       const el = ref.current?.querySelector<HTMLElement>('input, select, textarea, button:not([data-close]), [href]')
       ;(el ?? ref.current)?.focus()
     }, 50)

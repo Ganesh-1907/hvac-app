@@ -156,3 +156,28 @@ test('a price that changed while booking is shown again before anything is booke
   await customer.unroute('**/pricing/quote')
   expect(sql(`select count(*) from bookings where date = (now() at time zone 'Asia/Kolkata')::date + 8`)).toBe('0')
 })
+
+test('a saved booking with a service that was switched off can be repaired', async ({ browser }) => {
+  const customer = await as(browser, 'customer')
+  const ahu = { serviceId: 'ahu', qty: 2, equipment: 'Single-skin AHU', size: 'Small' }
+  await customer.request.put('/api/booking-drafts/current', { headers: { origin: 'http://localhost:3100' }, data: { data: { step: 4, draft: { sectorId: 'offices', items: [{ serviceId: 'old-service', qty: 1, equipment: 'Old' }, ahu] } } } })
+  await customer.goto('/book')
+  await expect(customer.getByText(/no longer available/)).toBeVisible()
+  await customer.getByRole('button', { name: 'Remove it' }).click()
+  await expect(customer.getByText(/no longer available/)).toHaveCount(0)
+  await expect(customer.getByLabel(/Number of/)).toHaveValue('2')
+  await expect(customer.getByText('₹9,912').first()).toBeVisible()
+})
+
+test('opening a dialog does not pull the cursor out of a field already in use', async ({ browser }) => {
+  const vendor = await as(browser, 'vendor1')
+  await vendor.goto('/vendor/team')
+  await expect(vendor.getByRole('button', { name: 'Add technician' })).toBeEnabled()
+  await vendor.evaluate(async () => {
+    Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Add technician'))!.click()
+    while (!document.getElementById('e-p')) await new Promise((ok) => setTimeout(ok, 1))
+    document.getElementById('e-p')!.focus()
+    await new Promise((ok) => setTimeout(ok, 200))
+  })
+  await expect(vendor.getByLabel('Mobile number')).toBeFocused()
+})

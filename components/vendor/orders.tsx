@@ -8,7 +8,7 @@ import { api, fileUrl } from '@/lib/api'
 import { ADJUST_REASONS, DECLINE_REASONS, SLOTS } from '@/lib/config'
 import { useAct, useApi, useNow, usePublicSettings } from '@/lib/hooks'
 import type { VendorOrder, VendorOrderDetail } from '@/lib/types'
-import { fmtDate, fmtDateTime, inr, toPaise } from '@/lib/utils'
+import { fmtDate, fmtDateTime, inr, slotStart, toPaise } from '@/lib/utils'
 import { Badge, Button, ButtonLink, Card, CardHeader, Check, Dialog, EmptyState, Field, Input, PageHeader, Select, Tabs, Textarea } from '../kit'
 import { LoadError, Loading } from '../shell'
 import { CountdownRing, PriceBreakdown, StatusBadge } from '../status'
@@ -94,6 +94,7 @@ export function OrderDetail() {
   const [reason, setReason] = useState(ADJUST_REASONS[0])
   const [text, setText] = useState('')
   const [ticks, setTicks] = useState<string[]>([])
+  const now = useNow(15_000)
   const o = q.data
   if (!id || q.error?.status === 404) return <Card><EmptyState title="Order not found" description="It may have moved to another vendor." action={<ButtonLink href="/vendor/orders">Back to orders</ButtonLink>} /></Card>
   if (!o) return q.error ? <LoadError message={q.error.message} /> : <Loading />
@@ -104,17 +105,19 @@ export function OrderDetail() {
   const send = async (path: string, body: object, done: string) => { const from = open; if ((await run(path, () => api.post(`${url}/${path}`, body), done)).ok) setOpen((now) => (now === from ? null : now)) }
   const paise = toPaise(amount)
   const waiting = o.repairs.some((r) => r.status === 'pending')
+  // The server has the same rule: a visit opens 24 hours before its slot.
+  const early = ['assigned', 'on_the_way'].includes(o.status) && slotStart(o.date, o.slot) - now > 24 * 3600_000
   const canPrice = ['on_the_way', 'in_progress'].includes(o.status) && !['pending', 'approved'].includes(o.adjustment?.status ?? '')
   const canWithdraw = o.status === 'price_pending' || (o.status === 'in_progress' && (waiting || (o.amountDue > 0 && o.repairs.some((r) => r.status === 'approved'))))
   return (
     <>
       <PageHeader eyebrow={`${o.number} · ${o.sector}`} title={o.title} description={<StatusBadge status={o.status} />} action={<Timer o={o} />} />
       <Card className="flex flex-col gap-3 p-4">
-        <span className="text-sm font-semibold">{({ offered: 'Accept or reject this order', accepted: 'Choose a technician before the timer ends', assigned: 'Tell the customer when your technician leaves', on_the_way: 'Start when your technician reaches the site', in_progress: waiting ? 'Waiting for the customer to answer the repair quote' : o.amountDue > 0 ? `Waiting for the customer to pay ${inr(o.amountDue)}` : 'Finish the work, then complete the job', price_pending: o.adjustment?.status === 'approved' ? `New price approved. Waiting for the customer to pay ${inr(o.amountDue)}` : 'Waiting for the customer to approve the new price', invoiced: 'Job complete', cancelled: 'This order was cancelled' } as Record<string, string>)[o.status]}</span>
+        <span className="text-sm font-semibold">{({ offered: 'Accept or reject this order', accepted: 'Choose a technician before the timer ends', assigned: early ? 'Technician chosen. You can start from 24 hours before the visit.' : 'Tell the customer when your technician leaves', on_the_way: 'Start when your technician reaches the site', in_progress: waiting ? 'Waiting for the customer to answer the repair quote' : o.amountDue > 0 ? `Waiting for the customer to pay ${inr(o.amountDue)}` : 'Finish the work, then complete the job', price_pending: o.adjustment?.status === 'approved' ? `New price approved. Waiting for the customer to pay ${inr(o.amountDue)}` : 'Waiting for the customer to approve the new price', invoiced: 'Job complete', cancelled: 'This order was cancelled' } as Record<string, string>)[o.status]}</span>
         <div className="flex flex-wrap gap-2">
           <OrderActions o={o} />
-          {o.status === 'assigned' && <Button disabled={locked} loading={busy === 'on-the-way'} onClick={() => send('on-the-way', {}, 'Customer told: on the way')}><Navigation /> On the way</Button>}
-          {['assigned', 'on_the_way'].includes(o.status) && <Button variant={o.status === 'assigned' ? 'outline' : 'primary'} disabled={locked} loading={busy === 'start'} onClick={() => send('start', {}, 'Work started')}><Play /> Start work</Button>}
+          {o.status === 'assigned' && <Button disabled={locked || early} loading={busy === 'on-the-way'} onClick={() => send('on-the-way', {}, 'Customer told: on the way')}><Navigation /> On the way</Button>}
+          {['assigned', 'on_the_way'].includes(o.status) && <Button variant={o.status === 'assigned' ? 'outline' : 'primary'} disabled={locked || early} loading={busy === 'start'} onClick={() => send('start', {}, 'Work started')}><Play /> Start work</Button>}
           {o.status === 'in_progress' && <Button variant="success" disabled={locked || waiting || o.amountDue > 0} onClick={() => show('done')}>Complete job</Button>}
           {canPrice && <Button variant="outline" disabled={locked} onClick={() => show('price')}>Change price</Button>}
           {o.status === 'in_progress' && !waiting && <Button variant="outline" disabled={locked} onClick={() => show('repair')}><Wrench /> Quote a repair</Button>}
