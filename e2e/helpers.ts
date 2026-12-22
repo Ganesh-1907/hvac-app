@@ -64,5 +64,5 @@ export async function finish(page: Page) {
   const d = page.getByRole('dialog', { name: 'Complete the job' })
   for (const box of await d.getByRole('checkbox').all()) await box.check({ force: true })
   await d.getByRole('button', { name: 'Complete job' }).click()
-  await expect(page.getByText('Job complete')).toBeVisible()
+  await expect(page.getByText('Job complete', { exact: true })).toBeVisible()
 }
