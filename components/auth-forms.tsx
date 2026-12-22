@@ -37,7 +37,7 @@ const Shell = ({ title, description, children }: { title: string; description: s
   <div className="mx-auto flex w-full max-w-md flex-col gap-6"><PageHeader title={title} description={description} /><Card className="p-5">{children}</Card></div>
 )
 
-function CodeForm({ email, onBack }: { email: string; onBack: () => void }) {
+function CodeForm({ email, password, onBack }: { email: string; password: string; onBack: () => void }) {
   const { run, busy, fields } = useAct()
   const enter = useEnter()
   const [code, setCode] = useState('')
@@ -45,7 +45,7 @@ function CodeForm({ email, onBack }: { email: string; onBack: () => void }) {
   useEffect(() => { if (!wait) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t) }, [wait])
   return (
     <Shell title="Enter your code" description={`We emailed a 6-digit code to ${email}. It works for 10 minutes.`}>
-      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); run('verify', async () => enter(await api.post('/auth/verify-otp', { email, code }))) }}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); run('verify', async () => enter(await api.post('/auth/verify-otp', { email, code, password }))) }}>
         <Field label="6-digit code" htmlFor="code" error={fields.code} hint="Not there? Check your spam folder.">
           <Input id="code" autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className="text-center font-mono tracking-[0.5em]" />
         </Field>
@@ -66,7 +66,7 @@ export function LoginForm() {
   const [d, set] = useState({ email: '', password: '' })
   const [code, setCode] = useState(false)
   useSkipIfSignedIn(!!busy)
-  if (code) return <CodeForm email={d.email.trim()} onBack={() => setCode(false)} />
+  if (code) return <CodeForm email={d.email.trim()} password={d.password} onBack={() => setCode(false)} />
   return (
     <Shell title="Sign in" description="For customers, vendors and the platform team.">
       <form className="flex flex-col gap-4" onSubmit={async (e) => { e.preventDefault(); const r = await run('login', async () => enter(await api.post('/auth/login', d))); if (!r.ok && r.error.code === 'otp_required') setCode(true) }}>
@@ -87,7 +87,7 @@ export function SignupForm() {
   const [d, set] = useState({ companyName: '', contactName: '', phone: '', email: '', password: '' })
   const [code, setCode] = useState(false)
   useSkipIfSignedIn(code)
-  if (code) return <CodeForm email={d.email.trim()} onBack={() => setCode(false)} />
+  if (code) return <CodeForm email={d.email.trim()} password={d.password} onBack={() => setCode(false)} />
   const input = (k: keyof typeof d, label: string, p: React.InputHTMLAttributes<HTMLInputElement> = {}, hint?: string) => (
     <Field label={label} htmlFor={k} error={fields[k]} hint={hint}><Input id={k} required aria-invalid={!!fields[k]} value={d[k]} onChange={(e) => set({ ...d, [k]: e.target.value })} {...p} /></Field>
   )

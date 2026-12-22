@@ -126,3 +126,33 @@ test('new commission applies to new jobs only, and pay-later works', async ({ br
     await expect.poll(() => sql(`select data->>'paymentFlow' from settings`)).toBe('A')
   }
 })
+
+test('a slow answer does not close a dialog opened since, and a quote can be withdrawn', async ({ browser }) => {
+  const customer = await as(browser, 'customer')
+  const n = await book(customer, 7)
+  const vendor = await as(browser, await offeredTo(n))
+  await acceptAndAssign(vendor, n)
+  await vendor.getByRole('button', { name: 'On the way' }).click()
+  await expect(vendor.getByText('Start when your technician reaches the site')).toBeVisible()
+  await vendor.route('**/start', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue() })
+  const started = vendor.waitForResponse('**/start')
+  await vendor.getByRole('button', { name: 'Start work' }).click()
+  await vendor.getByRole('button', { name: 'Change price' }).click()
+  await vendor.getByLabel('New total before GST (₹)').fill('20000')
+  await started
+  await vendor.waitForTimeout(500)
+  await vendor.getByRole('button', { name: 'Send for approval' }).click()
+  await customer.getByRole('button', { name: /approve/i }).first().click()
+  await vendor.getByRole('button', { name: 'Withdraw quote' }).click()
+  await finish(vendor)
+  expect(sql(`select base from bookings where number='${n}'`)).not.toBe('2000000')
+})
+
+test('a price that changed while booking is shown again before anything is booked', async ({ browser }) => {
+  const customer = await as(browser, 'customer')
+  await customer.route('**/pricing/quote', async (r) => { const res = await r.fetch(), body = await res.json(); await r.fulfill({ response: res, json: { ...body, total: body.total - 100 } }) })
+  await expect(book(customer, 8)).rejects.toThrow()
+  await expect(customer).toHaveURL(/\/book/)
+  await customer.unroute('**/pricing/quote')
+  expect(sql(`select count(*) from bookings where date = (now() at time zone 'Asia/Kolkata')::date + 8`)).toBe('0')
+})

@@ -130,7 +130,7 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
     if (created) return openPay(created)
     for (const n of [0, 1, 2, 3]) if (!validate(n)) { setDir(-1); setStep(n); return }
     booked.current = true
-    const r = await run('book', () => api.post<CustomerBooking>('/bookings', draft))
+    const r = await run('book', () => api.post<CustomerBooking>('/bookings', { ...draft, expectedTotal: price?.total }))
     if (!r.ok) {
       booked.current = false
       setErrors(r.error.fields)

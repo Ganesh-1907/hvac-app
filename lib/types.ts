@@ -19,8 +19,8 @@ export type BookingRow = {
 export type BookingExtras = {
   items: BookingItem[]; lines: PriceLine[]; address: string | null; notes: string; reschedules: number; startedAt: string | null; amountDue: number
   completion: { checklist: string[]; notes: string } | null; cancel: { reason: string; by: string; refund: number; refundPct: number } | null
-  adjustment: { id: string; originalBase: number; newBase: number; reason: string; details: string; status: 'pending' | 'approved' | 'rejected' } | null
-  repairs: { id: string; amount: number; description: string; status: 'pending' | 'approved' | 'declined' }[]
+  adjustment: { id: string; originalBase: number; newBase: number; reason: string; details: string; status: 'pending' | 'approved' | 'rejected' | 'withdrawn' } | null
+  repairs: { id: string; amount: number; description: string; status: 'pending' | 'approved' | 'declined' | 'withdrawn' }[]
   photos: { id: string; url: string }[]
 }
 export type LogEntry = { at: string; action: string; from?: string | null; to?: string | null; actor?: string; note?: string }
@@ -38,7 +38,7 @@ export type AdminBooking = BookingRow & BookingExtras & {
 }
 export type Candidate = { vendorId: string; name: string; distance: number; rating: number; acceptanceRate: number; jobsCompleted: number; free: number; reasons: string[]; eligible: boolean }
 
-export type VendorStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'suspended'
+export type VendorStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'suspended'
 export type Employee = { id: string; name: string; phone: string; skill: string; active: boolean }
 export type Vendor = {
   id: string; name: string; contactName: string; email: string; mobile: string; gstin: string; aadhaarLast4: string; address: string; cityId: string | null; localityId: string | null; city: string; locality: string

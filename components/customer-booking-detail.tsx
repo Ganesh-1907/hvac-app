@@ -199,7 +199,7 @@ export function CustomerBookingDetail() {
         onClose={() => setCancelOpen(false)}
         title={`Cancel ${b.number}?`}
         description={refund.data?.rule ?? 'Checking your refund…'}
-        footer={<><Button variant="outline" onClick={() => setCancelOpen(false)}>Keep booking</Button><Button variant="danger" disabled={!refund.data} loading={busy === 'cancel'} onClick={async () => { if ((await run('cancel', () => api.post(`${url}/cancel`, { reason }), 'Booking cancelled')).ok) setCancelOpen(false) }}>Cancel booking</Button></>}
+        footer={<><Button variant="outline" onClick={() => setCancelOpen(false)}>Keep booking</Button><Button variant="danger" disabled={!refund.data} loading={busy === 'cancel'} onClick={async () => { if ((await run('cancel', () => api.post(`${url}/cancel`, { reason, expectedRefund: refund.data!.amount }), 'Booking cancelled')).ok) setCancelOpen(false) }}>Cancel booking</Button></>}
       >
         <div className="flex flex-col gap-4">
           <Field label="Reason" htmlFor="cr">
@@ -217,7 +217,7 @@ export function CustomerBookingDetail() {
         onClose={() => setResOpen(false)}
         title="Reschedule booking"
         description={!move.data ? 'Checking…' : move.data.fee ? `Less than ${move.data.freeHours} hours before the slot: a fee of ${inr(move.data.feeWithGst)} including GST applies.` : 'No fee for this change.'}
-        footer={<><Button variant="outline" onClick={() => setResOpen(false)}>Close</Button><Button disabled={!move.data} loading={busy === 'move'} onClick={async () => { if ((await run('move', () => api.post(`${url}/reschedule`, { date: newDate, slot: newSlot }), 'Booking rescheduled')).ok) setResOpen(false) }}>Confirm{move.data?.fee ? ` (+${inr(move.data.feeWithGst)})` : ''}</Button></>}
+        footer={<><Button variant="outline" onClick={() => setResOpen(false)}>Close</Button><Button disabled={!move.data} loading={busy === 'move'} onClick={async () => { if ((await run('move', () => api.post(`${url}/reschedule`, { date: newDate, slot: newSlot, expectedFee: move.data!.feeWithGst }), 'Booking rescheduled')).ok) setResOpen(false) }}>Confirm{move.data?.fee ? ` (+${inr(move.data.feeWithGst)})` : ''}</Button></>}
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="New date" htmlFor="nd">

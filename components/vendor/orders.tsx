@@ -100,10 +100,12 @@ export function OrderDetail() {
   const url = `/vendor/orders/${o.number}`
   const locked = v.status !== 'approved'
   const show = (x: typeof open) => { setAmount(''); setText(''); setTicks([]); setOpen(x) }
-  const send = async (path: string, body: object, done: string) => { if ((await run(path, () => api.post(`${url}/${path}`, body), done)).ok) setOpen(null) }
+  // Closes only the dialog it was sent from: a slow answer must not close one opened since.
+  const send = async (path: string, body: object, done: string) => { const from = open; if ((await run(path, () => api.post(`${url}/${path}`, body), done)).ok) setOpen((now) => (now === from ? null : now)) }
   const paise = toPaise(amount)
   const waiting = o.repairs.some((r) => r.status === 'pending')
-  const canPrice = ['assigned', 'on_the_way', 'in_progress'].includes(o.status) && (!o.adjustment || o.adjustment.status === 'rejected')
+  const canPrice = ['on_the_way', 'in_progress'].includes(o.status) && !['pending', 'approved'].includes(o.adjustment?.status ?? '')
+  const canWithdraw = o.status === 'price_pending' || (o.status === 'in_progress' && (waiting || (o.amountDue > 0 && o.repairs.some((r) => r.status === 'approved'))))
   return (
     <>
       <PageHeader eyebrow={`${o.number} · ${o.sector}`} title={o.title} description={<StatusBadge status={o.status} />} action={<Timer o={o} />} />
@@ -116,6 +118,7 @@ export function OrderDetail() {
           {o.status === 'in_progress' && <Button variant="success" disabled={locked || waiting || o.amountDue > 0} onClick={() => show('done')}>Complete job</Button>}
           {canPrice && <Button variant="outline" disabled={locked} onClick={() => show('price')}>Change price</Button>}
           {o.status === 'in_progress' && !waiting && <Button variant="outline" disabled={locked} onClick={() => show('repair')}><Wrench /> Quote a repair</Button>}
+          {canWithdraw && <Button variant="outline" disabled={locked} loading={busy === 'withdraw-quote'} onClick={() => send('withdraw-quote', {}, 'Quote withdrawn')}>Withdraw quote</Button>}
           {o.status === 'in_progress' && !locked && <label className="relative inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-medium focus-within:ring-4 focus-within:ring-ring/20 hover:bg-muted"><Camera className="size-4" /> {busy === 'photo' ? 'Uploading…' : 'Add photo'}<input type="file" aria-label="Add job photo" accept="image/jpeg,image/png" disabled={!!busy} className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run('photo', () => api.upload(`${url}/photos`, f), 'Photo added') }} /></label>}
           {o.invoiceNumber && <Button variant="outline" loading={busy === 'pdf'} onClick={() => run('pdf', () => api.download(`/bookings/${o.number}/invoice.pdf`, `${o.invoiceNumber!.replaceAll('/', '-')}.pdf`))}>Download invoice</Button>}
         </div>

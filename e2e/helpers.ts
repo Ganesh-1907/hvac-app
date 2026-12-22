@@ -62,7 +62,7 @@ export async function acceptAndAssign(page: Page, number: string) {
 export async function finish(page: Page) {
   await page.getByRole('button', { name: 'Complete job' }).click()
   const d = page.getByRole('dialog', { name: 'Complete the job' })
-  for (const box of await d.getByRole('checkbox').all()) await box.check({ force: true })
+  for (const box of await d.getByRole('checkbox').all()) await box.check()
   await d.getByRole('button', { name: 'Complete job' }).click()
   await expect(page.getByText('Job complete', { exact: true })).toBeVisible()
 }
