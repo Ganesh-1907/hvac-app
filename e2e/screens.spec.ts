@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { as, noSidewaysScroll, sql, state, type Who } from './helpers'
+import { as, noSidewaysScroll, smallTargets, sql, state, type Who } from './helpers'
 import { TOURS } from '../components/tour/steps'
 
 test.describe.configure({ mode: 'parallel' })
@@ -27,6 +27,7 @@ for (const [who, list] of Object.entries(SCREENS))
           await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0)
           await page.waitForLoadState('networkidle')
           await noSidewaysScroll(page, `${url} at ${width}px`)
+          if (width === 360) expect.soft(await smallTargets(page), `too small to tap on ${url}`).toEqual([])
           if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${who}-${width}-${s.replace(/\W+/g, '_')}.png`, fullPage: true })
         }
         expect(problems).toEqual([])

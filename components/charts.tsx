@@ -13,7 +13,7 @@ export function SeriesChart({ title, description, data, field, money }: { title:
     <Card>
       <CardHeader title={title} description={description} action={<span className="font-heading text-lg font-bold tabular-nums">{show(total)}</span>} />
       {total === 0 ? <EmptyState title="Nothing in this period" /> : (
-        <div className="h-60 p-3" role="img" aria-label={`${title}: ${show(total)} in total. The figures are in the table on this page.`}>
+        <div className="h-60 p-3" role="img" aria-label={`${title}: ${show(total)} in total`}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barCategoryGap={2}>
               <CartesianGrid vertical={false} stroke="var(--border)" />

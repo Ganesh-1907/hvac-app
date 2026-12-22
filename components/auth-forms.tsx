@@ -11,6 +11,11 @@ import { cn, safeNext } from '@/lib/utils'
 import { Button, Card, Field, Input, PageHeader } from './kit'
 import { ROLE_HOME } from './shell'
 
+/** A saved link to another role's page would only show an error, so that person goes home instead. */
+const landing = (me: Me, next: string | null) => {
+  const area = next?.startsWith('/admin') ? 'admin' : next?.startsWith('/vendor') ? 'vendor' : 'customer'
+  return next && area === me.role ? next : ROLE_HOME[me.role]
+}
 function useEnter() {
   const qc = useQueryClient()
   const router = useRouter()
@@ -20,9 +25,7 @@ function useEnter() {
     const me = await api.get<Me>('/auth/me')
     qc.clear()
     qc.setQueryData(['/auth/me'], me)
-    // A saved link to another role's page would only show an error.
-    const area = next?.startsWith('/admin') ? 'admin' : next?.startsWith('/vendor') ? 'vendor' : 'customer'
-    router.replace(next && area === me.role ? next : ROLE_HOME[me.role])
+    router.replace(landing(me, next))
   }
 }
 const useNextParam = () => { const n = safeNext(useSearchParams().get('next')); return n ? `?next=${encodeURIComponent(n)}` : '' }
@@ -31,7 +34,7 @@ function useSkipIfSignedIn(paused = false) {
   const { me } = useMe()
   const router = useRouter()
   const next = safeNext(useSearchParams().get('next'))
-  useEffect(() => { if (me && !paused) router.replace(next ?? ROLE_HOME[me.role]) }, [me, paused, next, router])
+  useEffect(() => { if (me && !paused) router.replace(landing(me, next)) }, [me, paused, next, router])
 }
 const Shell = ({ title, description, children }: { title: string; description: string; children: React.ReactNode }) => (
   <div className="mx-auto flex w-full max-w-md flex-col gap-6"><PageHeader title={title} description={description} /><Card className="p-5">{children}</Card></div>
@@ -73,7 +76,7 @@ export function LoginForm() {
         <Field label="Email" htmlFor="email"><Input id="email" type="email" autoComplete="email" required value={d.email} onChange={(e) => set({ ...d, email: e.target.value })} /></Field>
         <Field label="Password" htmlFor="password"><Input id="password" type="password" autoComplete="current-password" required value={d.password} onChange={(e) => set({ ...d, password: e.target.value })} /></Field>
         <Button type="submit" size="lg" loading={busy === 'login'}>Sign in</Button>
-        <div className="flex flex-wrap justify-between gap-2 text-sm"><Link href="/forgot-password" className="font-medium text-primary">Forgot password?</Link><Link href={`/signup${next}`} className="font-medium text-primary">Create an account</Link></div>
+        <div className="flex flex-wrap justify-between gap-2 text-sm"><Link href="/forgot-password" className="inline-flex items-center font-medium text-primary">Forgot password?</Link><Link href={`/signup${next}`} className="inline-flex items-center font-medium text-primary">Create an account</Link></div>
       </form>
     </Shell>
   )
@@ -105,7 +108,7 @@ export function SignupForm() {
         {input('email', 'Email', { type: 'email', autoComplete: 'email' }, 'We will send a code to this address.')}
         {input('password', 'Password', { type: 'password', autoComplete: 'new-password', minLength: 10 }, 'At least 10 characters.')}
         <Button type="submit" size="lg" loading={busy === 'signup'}>Create account</Button>
-        <p className="text-center text-sm">Already registered? <Link href={`/login${next}`} className="font-medium text-primary">Sign in</Link></p>
+        <p className="text-center text-sm">Already registered? <Link href={`/login${next}`} className="inline-flex items-center font-medium text-primary">Sign in</Link></p>
       </form>
     </Shell>
   )
@@ -129,7 +132,7 @@ export function ForgotForm() {
           <Field label="New password" htmlFor="password" error={fields.password} hint="At least 10 characters. You will be signed out everywhere."><Input id="password" type="password" autoComplete="new-password" required minLength={10} value={d.password} onChange={(e) => set({ ...d, password: e.target.value })} /></Field>
         </>}
         <Button type="submit" size="lg" loading={!!busy}>{sent ? 'Change password' : 'Send code'}</Button>
-        <Link href="/login" className="text-center text-sm font-medium text-primary">Back to sign in</Link>
+        <Link href="/login" className="inline-flex items-center justify-center text-sm font-medium text-primary">Back to sign in</Link>
       </form>
     </Shell>
   )

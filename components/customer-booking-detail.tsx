@@ -177,9 +177,9 @@ export function CustomerBookingDetail() {
                 <span className="text-xs text-muted-foreground">Vendor</span>
                 <span className="font-semibold">{b.vendor ? b.vendor.name : ['cancelled', 'expired'].includes(b.status) ? 'None' : b.status === 'unpaid' ? 'Found after payment' : b.status === 'awaiting_vendor' ? 'Not found yet' : 'Finding the nearest vendor…'}</span>
                 {b.vendor && b.vendor.rating > 0 && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Stars value={b.vendor.rating} size="sm" /> {b.vendor.rating.toFixed(1)}</span>}
-                {b.vendor && <a href={`tel:+91${b.vendor.mobile}`} className="text-sm font-medium text-primary">Call +91 {b.vendor.mobile}</a>}
+                {b.vendor && <a href={`tel:+91${b.vendor.mobile}`} className="inline-flex items-center text-sm font-medium text-primary">Call +91 {b.vendor.mobile}</a>}
               </div>
-              {tech && <span className="flex items-center gap-2"><UserRound className="size-4 text-primary" /> {tech.name}{tech.phone && <a href={`tel:+91${tech.phone}`} className="font-medium text-primary">Call</a>}</span>}
+              {tech && <span className="flex items-center gap-2"><UserRound className="size-4 text-primary" /> {tech.name}{tech.phone && <a href={`tel:+91${tech.phone}`} className="inline-flex items-center font-medium text-primary">Call</a>}</span>}
               {b.items.map((i) => <span key={i.serviceId} className="text-xs text-muted-foreground">{i.equipment}{i.size ? ` · ${i.size}` : ''}</span>)}
             </div>
           </Card>
@@ -233,7 +233,7 @@ export function CustomerBookingDetail() {
           <p className="text-xs text-muted-foreground sm:col-span-2">Current: {fmtDate(b.date)} · {SLOTS[b.slot].label}. If your technician is busy in the new slot, we find you another vendor.</p>
         </div>
       </Dialog>
-      <Link href="/my-bookings" className="text-sm font-medium text-primary">Back to my bookings</Link>
+      <Link href="/my-bookings" className="inline-flex items-center text-sm font-medium text-primary">Back to my bookings</Link>
     </div>
   )
 }

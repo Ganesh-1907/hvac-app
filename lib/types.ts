@@ -38,7 +38,7 @@ export type AdminBooking = BookingRow & BookingExtras & {
 }
 export type Candidate = { vendorId: string; name: string; distance: number; rating: number; acceptanceRate: number; jobsCompleted: number; free: number; reasons: string[]; eligible: boolean }
 
-export type VendorStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'withdrawn' | 'suspended'
+export type VendorStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'suspended'
 export type Employee = { id: string; name: string; phone: string; skill: string; active: boolean }
 export type Vendor = {
   id: string; name: string; contactName: string; email: string; mobile: string; gstin: string; aadhaarLast4: string; address: string; cityId: string | null; localityId: string | null; city: string; locality: string

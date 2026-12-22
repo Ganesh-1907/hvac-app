@@ -120,9 +120,11 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cn('relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50', checked ? 'bg-primary' : 'bg-input')}
+      className="inline-flex shrink-0 items-center rounded-full disabled:opacity-50"
     >
-      <motion.span layout transition={{ type: 'spring', stiffness: 500, damping: 30 }} className={cn('size-5 rounded-full bg-card shadow', checked ? 'ml-5.5' : 'ml-0.5')} />
+      <span className={cn('flex h-6 w-11 items-center rounded-full transition', checked ? 'bg-primary' : 'bg-input')}>
+        <motion.span layout transition={{ type: 'spring', stiffness: 500, damping: 30 }} className={cn('size-5 rounded-full bg-card shadow', checked ? 'ml-5.5' : 'ml-0.5')} />
+      </span>
     </button>
   )
 }
@@ -206,7 +208,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
                 <h2 id={id} className="text-lg font-semibold">{title}</h2>
                 {description && <div className="text-sm text-muted-foreground">{description}</div>}
               </div>
-              <button data-close type="button" onClick={onClose} aria-label="Close dialog" className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
+              <button data-close type="button" onClick={onClose} aria-label="Close dialog" className="-my-1.5 flex shrink-0 items-center justify-center rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
                 <X className="size-4" />
               </button>
             </div>
@@ -245,7 +247,7 @@ export function Drawer({ open, onClose, title, description, children, footer, si
                 <h2 id={id} className="text-lg font-semibold">{title}</h2>
                 {description && <div className="text-sm text-muted-foreground">{description}</div>}
               </div>
-              <button data-close type="button" onClick={onClose} aria-label="Close panel" className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
+              <button data-close type="button" onClick={onClose} aria-label="Close panel" className="-my-1.5 flex shrink-0 items-center justify-center rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
                 <X className="size-4" />
               </button>
             </div>
@@ -341,7 +343,7 @@ export function Stars({ value, onChange, size = 'md' }: { value: number; onChang
     <div className="flex items-center gap-0.5" role={onChange ? 'radiogroup' : 'img'} aria-label={`${value} out of 5 stars`}>
       {[1, 2, 3, 4, 5].map((i) =>
         onChange ? (
-          <button key={i} type="button" role="radio" aria-checked={value === i} aria-label={`${i} star${i > 1 ? 's' : ''}`} onClick={() => onChange(i)} className="rounded p-0.5 transition hover:scale-110">
+          <button key={i} type="button" role="radio" aria-checked={value === i} aria-label={`${i} star${i > 1 ? 's' : ''}`} onClick={() => onChange(i)} className="flex items-center justify-center rounded p-0.5 transition hover:scale-110">
             <Star className={cn(s, i <= value ? 'fill-warning text-warning' : 'text-input')} />
           </button>
         ) : (

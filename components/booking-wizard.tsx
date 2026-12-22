@@ -93,6 +93,9 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
     setDir(-1)
     setStep(1)
   }
+  // An old draft or a shared link can name a sector that is not open.
+  const closed = !!sectors && !!draft.sectorId && !sector?.enabled
+  const from = settings && !settings.ratesConfirmed ? 'from ' : ''
   const refused = !!quote.error
   useEffect(() => { if (refused) void qc.invalidateQueries({ queryKey: [`/sectors/${draft.sectorId}/services`] }) }, [refused, draft.sectorId, qc])
 
@@ -137,6 +140,8 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
       : { serviceId: id, qty: s.unit === 'per TR' ? 100 : s.unit === 'per sq ft' ? 500 : 1, equipment: s.equipment[0], size: s.sizes ? sizesOf(s)[0] : undefined }
     set({ items: [...draft.items, item] })
   }
+  /** Equipment types this contract does not list yet. The server accepts each one once. */
+  const unused = (i: BookingItem) => services.filter((x) => !x.isBundle && !i.bundle?.some((b) => b.serviceId === x.id))
   const updateItem = (k: number, patch: Partial<BookingItem>) => set({ items: draft.items.map((i, x) => (x === k ? { ...i, ...patch } : i)) })
 
   const confirm = async () => {
@@ -180,7 +185,18 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
         ))}
       </ol>
 
-      {gone && (
+      {closed && (
+        <Card role="alert" className="flex flex-wrap items-center justify-between gap-3 border-warning/50 p-4">
+          <span className="flex items-center gap-3 text-sm"><AlertTriangle className="size-5 shrink-0 text-warning" /> {sector ? `${sector.name} is not open for bookings yet.` : 'This sector is not open for bookings yet.'}</span>
+          <Button variant="outline" onClick={() => { set({ sectorId: '', items: [] }); setErrors({}); setDir(-1); setStep(0) }}>Choose another sector</Button>
+        </Card>
+      )}
+      {sector?.exclusion && !closed && (
+        <div className="flex gap-2 rounded-xl bg-warning/12 p-3 text-sm text-warning">
+          <AlertTriangle className="size-4 shrink-0" /> {sector.exclusion}
+        </div>
+      )}
+      {gone && !closed && (
         <Card role="alert" className="flex flex-wrap items-center justify-between gap-3 border-warning/50 p-4">
           <span className="flex items-center gap-3 text-sm"><AlertTriangle className="size-5 shrink-0 text-warning" /> A service you picked earlier is no longer available. Remove it to continue.</span>
           <Button variant="outline" onClick={removeGone}><Trash2 /> Remove it</Button>
@@ -221,11 +237,6 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
                       )
                     })}
                   </div>
-                  {sector?.exclusion && (
-                    <div className="mx-5 mb-5 flex gap-2 rounded-xl bg-warning/12 p-3 text-sm text-warning">
-                      <AlertTriangle className="size-4 shrink-0" /> {sector.exclusion}
-                    </div>
-                  )}
                   {errors.sector && <p role="alert" className="px-5 pb-5 text-sm text-destructive">{errors.sector}</p>}
                 </Card>
               )}
@@ -238,9 +249,9 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
                       {services.map((s) => {
                         const added = draft.items.some((i) => i.serviceId === s.id)
                         return (
-                          <button key={s.id} type="button" onClick={() => addService(s.id)} disabled={added} className={cn('flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition', added ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:border-primary/50')}>
+                          <button key={s.id} type="button" onClick={() => addService(s.id)} disabled={added} className={cn('flex items-center gap-2 rounded-3xl border px-3 py-1.5 text-left text-sm transition [&_svg]:shrink-0', added ? 'border-primary bg-primary/10 text-primary' : 'border-border hover:border-primary/50')}>
                             {added ? <Check className="size-3.5" /> : <Plus className="size-3.5" />} {s.name}
-                            <span className="text-xs text-muted-foreground">{inr(rateFor(s, sector))} {s.unit}</span>
+                            <span className="text-xs text-muted-foreground">{from}{inr(rateFor(s, sector))} {s.unit}</span>
                           </button>
                         )
                       })}
@@ -256,7 +267,7 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex flex-col">
                                   <span className="font-semibold">{s.name}</span>
-                                  <span className="text-xs text-muted-foreground">{inr(rateFor(s, sector))} {s.unit}</span>
+                                  <span className="text-xs text-muted-foreground">{from}{inr(rateFor(s, sector))} {s.unit}</span>
                                 </div>
                                 <Button size="icon" variant="ghost" aria-label={`Remove ${s.name}`} onClick={() => set({ items: draft.items.filter((_, x) => x !== k) })}>
                                   <Trash2 />
@@ -268,14 +279,14 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
                                   {item.bundle!.map((b, bi) => (
                                     <div key={bi} className="flex flex-wrap items-center gap-2">
                                       <Select aria-label="Equipment category" className="flex-1" value={b.serviceId} onChange={(e) => updateItem(k, { bundle: item.bundle!.map((x, y) => (y === bi ? { ...x, serviceId: e.target.value } : x)) })}>
-                                        {services.filter((x) => !x.isBundle).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                                        {services.filter((x) => !x.isBundle && (x.id === b.serviceId || unused(item).includes(x))).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                                       </Select>
                                       <Stepper value={b.count} onChange={(v) => updateItem(k, { bundle: item.bundle!.map((x, y) => (y === bi ? { ...x, count: v } : x)) })} label="Equipment count" />
                                     </div>
                                   ))}
-                                  <Button size="sm" variant="outline" className="self-start" onClick={() => updateItem(k, { bundle: [...item.bundle!, { serviceId: services.find((x) => !x.isBundle)!.id, count: 1 }] })}>
+                                  {unused(item).length > 0 && <Button size="sm" variant="outline" className="self-start" onClick={() => updateItem(k, { bundle: [...item.bundle!, { serviceId: unused(item)[0].id, count: 1 }] })}>
                                     <Plus /> Add category
-                                  </Button>
+                                  </Button>}
                                 </div>
                               ) : (
                                 <div className="grid gap-3 sm:grid-cols-3">
@@ -408,11 +419,11 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
               <ArrowLeft /> Back
             </Button>
             {step < 4 ? (
-              <Button onClick={() => go(step + 1)}>
+              <Button onClick={() => go(step + 1)} disabled={closed}>
                 Continue <ArrowRight />
               </Button>
             ) : (
-              <Button size="lg" onClick={confirm} loading={busy === 'book' || paying || testing} disabled={!customer || !price}>
+              <Button size="lg" onClick={confirm} loading={busy === 'book' || paying || testing} disabled={!customer || !price || closed}>
                 {settings?.paymentFlow !== 'B' ? `Pay ${price ? inr(price.total) : ''}` : 'Confirm booking'}
               </Button>
             )}
@@ -435,9 +446,9 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
 function Stepper({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
   return (
     <div className="flex items-center rounded-xl border border-input bg-card">
-      <button type="button" aria-label={`Decrease ${label}`} onClick={() => onChange(Math.max(0, value - 1))} className="p-2.5 text-muted-foreground hover:text-foreground"><Minus className="size-4" /></button>
+      <button type="button" aria-label={`Decrease ${label}`} onClick={() => onChange(Math.max(0, value - 1))} className="flex items-center justify-center p-2.5 text-muted-foreground hover:text-foreground"><Minus className="size-4" /></button>
       <span className="w-8 text-center text-sm tabular-nums" aria-live="polite">{value}</span>
-      <button type="button" aria-label={`Increase ${label}`} onClick={() => onChange(value + 1)} className="p-2.5 text-muted-foreground hover:text-foreground"><Plus className="size-4" /></button>
+      <button type="button" aria-label={`Increase ${label}`} onClick={() => onChange(value + 1)} className="flex items-center justify-center p-2.5 text-muted-foreground hover:text-foreground"><Plus className="size-4" /></button>
     </div>
   )
 }

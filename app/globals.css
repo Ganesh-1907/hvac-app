@@ -3,6 +3,14 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* A finger needs 44 px. Links inside a sentence keep their size. */
+@layer base {
+  @media (max-width: 767px), (pointer: coarse) {
+    button, select, input:not([type='checkbox'], [type='radio'], [type='file']), a.inline-flex, a.flex { min-width: 2.75rem; min-height: 2.75rem; }
+    label:has(> input[type='checkbox']), label:has(> input[type='file']) { min-height: 2.75rem; }
+  }
+}
+
 :root {
   --background: #f6f9fc;
   --foreground: #0f172a;

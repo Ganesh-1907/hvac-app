@@ -10,6 +10,7 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakart
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
   description: 'Book verified HVAC maintenance for factories, hospitals, hotels, malls, cold storage and data centres.',
+  icons: { icon: '/icon.svg', apple: '/apple-icon.png' },
 }
 
 export const viewport: Viewport = {
@@ -29,10 +30,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${inter.variable} ${jakarta.variable} bg-background`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script src="/cleanup.js" defer />
       </head>
       <body>
         <AppProviders>{children}</AppProviders>
-              </body>
+      </body>
     </html>
   )
 }

@@ -6,12 +6,12 @@ import { useState } from 'react'
 import { api } from '@/lib/api'
 import { SLOTS } from '@/lib/config'
 import { useAct, useApi } from '@/lib/hooks'
-import type { BookingStatus, CommissionRow, Employee, FeedbackRow, SeriesPoint, VendorOrder } from '@/lib/types'
+import type { BookingStatus, CommissionRow, Employee, FeedbackRow, VendorOrder } from '@/lib/types'
 import { addDays, cn, fmtDate, fmtDateTime, inr, today } from '@/lib/utils'
 import { BusinessFields, businessOf } from '../business-form'
-import { SeriesChart } from '../charts'
 import { DataTable } from '../data-table'
 import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Input, KpiCard, PageHeader, Select, Stars, Stat, Switch } from '../kit'
+import { Performance } from '../performance'
 import { LoadError, Loading } from '../shell'
 import { StatusBadge } from '../status'
 import { OrderCard } from './orders'
@@ -32,7 +32,7 @@ export function Dashboard() {
           <span className="flex flex-col"><span className="text-sm font-semibold">{v.active ? 'Taking orders' : 'Not taking orders'}</span><span className="text-xs text-muted-foreground">{v.active ? 'New orders can reach you' : 'You will not get new orders'}</span></span>
           <Switch label="Take new orders" checked={v.active} disabled={!!busy || v.status !== 'approved'} onChange={(active) => run('active', () => api.patch('/vendor/profile', { active }), active ? 'You are online' : 'You are offline')} />
         </div>} />
-      {!team && <Card className="flex flex-wrap items-center justify-between gap-3 border-warning/50 p-4"><p className="text-sm"><span className="font-semibold">Add a technician.</span> You cannot receive orders without one.</p><Link href="/vendor/team" className="text-sm font-semibold text-primary">Add now</Link></Card>}
+      {!team && <Card className="flex flex-wrap items-center justify-between gap-3 border-warning/50 p-4"><p className="text-sm"><span className="font-semibold">Add a technician.</span> You cannot receive orders without one.</p><Link href="/vendor/team" className="inline-flex items-center text-sm font-semibold text-primary">Add now</Link></Card>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard label="New orders" value={fresh.data?.length ?? 0} icon={Inbox} href="/vendor/orders" />
         <KpiCard label="Jobs completed" value={v.jobsCompleted} icon={IndianRupee} href="/vendor/commission" />
@@ -135,19 +135,11 @@ export function Commission() {
 }
 
 export function Analytics() {
-  const [days, setDays] = useState(30)
-  const q = useApi<{ summary: { rating: number; ratings: number; acceptanceRate: number; jobs: number; offers: number; accepted: number; rejected: number; expired: number }; series: SeriesPoint[] }>(`/vendor/analytics?from=${addDays(today(), 1 - days)}&period=${days > 90 ? 'month' : days > 30 ? 'week' : 'day'}`)
   const fb = useApi<FeedbackRow[]>('/vendor/feedback')
-  if (q.error) return <LoadError message={q.error.message} />
-  if (!q.data) return <Loading />
-  const s = q.data.summary
   return (
     <>
-      <PageHeader title="Analytics and feedback" action={<Select aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={365}>Last 12 months</option></Select>} />
-      <Card data-tour="analytics" className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4">
-        <Stat label="Rating" value={s.ratings ? `${s.rating.toFixed(1)} from ${s.ratings}` : 'No ratings yet'} /><Stat label="Acceptance rate" value={`${s.acceptanceRate}%`} /><Stat label="Orders offered" value={s.offers} /><Stat label="Accepted / rejected / missed" value={`${s.accepted} / ${s.rejected} / ${s.expired}`} />
-      </Card>
-      <div className="grid gap-6 lg:grid-cols-2"><SeriesChart title="Jobs completed" data={q.data.series} field="completed" /><SeriesChart title="Amount billed" description="Including GST" data={q.data.series} field="actual" money /></div>
+      <PageHeader title="Analytics and feedback" />
+      <Performance />
       <Card><CardHeader title="Customer feedback" />{!fb.data?.length ? <EmptyState title="No feedback yet" icon={Star} /> : <ul>{fb.data.map((f) => <li key={f.id} className="flex flex-col gap-1.5 border-b border-border p-5 last:border-0"><div className="flex flex-wrap items-center gap-2"><Stars value={f.rating} size="sm" /><span className="text-sm font-medium">{f.title}</span></div>{f.comment && <p className="text-sm">{f.comment}</p>}<div className="flex flex-wrap gap-1.5">{f.tags.map((t) => <Badge key={t}>{t}</Badge>)}</div><span className="text-xs text-muted-foreground">{f.booking} · {fmtDateTime(f.createdAt)}</span></li>)}</ul>}</Card>
     </>
   )

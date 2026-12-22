@@ -32,7 +32,7 @@ export function CustomerBookings() {
       {needsAction.length > 0 && (
         <Card brand className="flex flex-wrap items-center justify-between gap-3 p-4">
           <p className="text-sm"><span className="font-semibold">{needsAction.length} booking{needsAction.length > 1 ? 's need' : ' needs'} your attention</span> <span className="text-muted-foreground">· payments, approvals or feedback</span></p>
-          <Link href={`/my-bookings/detail?id=${needsAction[0].number}`} className="text-sm font-semibold text-primary">Open {needsAction[0].number}</Link>
+          <Link href={`/my-bookings/detail?id=${needsAction[0].number}`} className="inline-flex items-center text-sm font-semibold text-primary">Open {needsAction[0].number}</Link>
         </Card>
       )}
       <div data-tour="booking-tabs" className="max-w-full self-start"><Tabs value={tab} onChange={setTab} tabs={[{ id: 'active', label: 'Active', count: active.length }, { id: 'past', label: 'Past', count: past.length }, { id: 'all', label: 'All', count: mine.length }]} /></div>

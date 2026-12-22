@@ -18,6 +18,15 @@ export async function noSidewaysScroll(page: Page, where: string) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(wide, `${where} scrolls sideways by ${wide}px`).toBeLessThanOrEqual(0)
 }
+/** Buttons and fields under 44 px on a phone. Links inside a sentence are left out, as in the WCAG rule. */
+export const smallTargets = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')].flatMap((e) => {
+  // A label around a tick box or a file field is what people tap.
+  const input = e as HTMLInputElement
+  const tap = ['checkbox', 'file'].includes(input.type) ? (e.closest('label') ?? e) : e
+  const box = tap.getBoundingClientRect(), style = getComputedStyle(e)
+  if (!box.width || style.visibility === 'hidden' || (e.tagName === 'A' && style.display === 'inline')) return []
+  return box.height < 43.5 || box.width < 43.5 ? [`${e.tagName} "${(e.getAttribute('aria-label') ?? e.textContent ?? input.type).trim().slice(0, 30)}" ${Math.round(box.width)}x${Math.round(box.height)}`] : []
+}))
 export const numberOf = (page: Page) => new URL(page.url()).searchParams.get('id')!
 
 /** Fills the booking form and pays. Leaves the page on the booking. */

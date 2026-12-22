@@ -12,6 +12,8 @@ export default defineConfig({
   projects: [
     { name: 'login', testMatch: /setup\.ts/ },
     { name: 'phone', testMatch: /.*\.spec\.ts/, dependencies: ['login'], use: { ...devices['Pixel 7'] } },
+    // The size checks set their own widths, so only the journeys are repeated on a computer.
+    { name: 'desktop', testMatch: /(accounts|jobs|audit)\.spec\.ts/, dependencies: ['login'], use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: [
     { command: 'bash e2e/backend.sh', url: 'http://localhost:4100/api/health', timeout: 90_000, reuseExistingServer: !process.env.CI },

@@ -13,6 +13,8 @@ test('a paid booking runs to invoice, payout figures and rating', async ({ brows
   await acceptAndAssign(vendor, n)
   await expect(vendor.getByText(/9876543210/)).toBeVisible()
   await vendor.getByRole('button', { name: 'On the way' }).click()
+  // The buttons move when the status changes, so wait for that first.
+  await expect(vendor.getByText('Start when your technician reaches the site')).toBeVisible()
   await vendor.getByRole('button', { name: 'Start work' }).click()
   await finish(vendor)
 
@@ -30,7 +32,7 @@ test('a paid booking runs to invoice, payout figures and rating', async ({ brows
   await admin.getByLabel('Bank reference (UTR)').fill('UTR-E2E-1')
   await admin.getByRole('button', { name: 'Record', exact: true }).click()
   await vendor.goto('/vendor/commission')
-  await expect(vendor.getByText('Settled: UTR-E2E-1').first()).toBeVisible()
+  await expect(vendor.getByText('Settled: UTR-E2E-1').locator('visible=true').first()).toBeVisible()
   await admin.goto('/admin/reports')
   await expect(admin.getByText('Actual amount').first()).toBeVisible()
   await admin.goto(`/admin/bookings?id=${n}`)
@@ -117,8 +119,8 @@ test('new commission applies to new jobs only, and pay-later works', async ({ br
     await finish(vendor)
     await vendor.goto('/vendor/commission')
     await expect(vendor.getByText('Commission you owe')).toBeVisible()
-    await expect(vendor.getByText(/\(15%\)/).first()).toBeVisible()
-    await expect(vendor.getByText(/\(12%\)/).first()).toBeVisible()
+    await expect(vendor.getByText(/\(15%\)/).locator('visible=true').first()).toBeVisible()
+    await expect(vendor.getByText(/\(12%\)/).locator('visible=true').first()).toBeVisible()
   } finally {
     await admin.getByLabel('Default commission (%)').fill('12')
     await admin.getByLabel('When customers pay').selectOption('A')
@@ -133,6 +135,7 @@ test('a slow answer does not close a dialog opened since, and a quote can be wit
   const vendor = await as(browser, await offeredTo(n))
   await acceptAndAssign(vendor, n)
   await vendor.getByRole('button', { name: 'On the way' }).click()
+  // The buttons move when the status changes, so wait for that first.
   await expect(vendor.getByText('Start when your technician reaches the site')).toBeVisible()
   await vendor.route('**/start', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue() })
   const started = vendor.waitForResponse('**/start')

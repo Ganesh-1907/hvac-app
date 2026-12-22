@@ -15,7 +15,7 @@ const MAP: Record<Role, Stop[]> = {
     { title: '2. Sign in and pay', body: 'New customers verify their email with a code. Payment holds your slot.', href: '/book' },
     { title: '3. We find a vendor', body: 'The nearest suitable vendor is asked first. If they do not answer in time, the next one is asked.', who: 'Automatic' },
     { title: '4. Track the job', body: 'See the technician assigned, on the way and working.', href: '/my-bookings' },
-    { title: '5. Approve any price change', body: 'If the site differs from your booking, the vendor can propose a new price once. Nothing changes without your approval.', href: '/my-bookings' },
+    { title: '5. Approve any price change', body: 'If the site differs from your booking, the vendor can propose a new price. Nothing changes without your approval.', href: '/my-bookings' },
     { title: '6. Invoice and rating', body: 'Download your GST invoice and rate the work.', href: '/my-bookings' },
   ],
   vendor: [

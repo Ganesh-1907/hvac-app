@@ -6,14 +6,16 @@ import { useState } from 'react'
 import { api } from '@/lib/api'
 import { useAct, useApi } from '@/lib/hooks'
 import type { CommissionRow, FeedbackRow, LogEntry } from '@/lib/types'
-import { fmtDateTime, inr, today } from '@/lib/utils'
+import { fmtDate, fmtDateTime, inr, today } from '@/lib/utils'
 import { DataTable } from '../data-table'
-import { Badge, Button, Card, Dialog, EmptyState, Field, Input, KpiCard, PageHeader, Stars } from '../kit'
+import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Input, KpiCard, PageHeader, Stars } from '../kit'
 import { LoadError, Loading } from '../shell'
 
+type Settlement = { id: string; vendorId: string; vendor: string; direction: 'to_vendor' | 'from_vendor'; amount: number; reference: string; paidOn: string; invoiceCount: number }
 type Pay = { row: CommissionRow; direction: 'to_vendor' | 'from_vendor'; amount: number }
 export function Finance() {
   const q = useApi<CommissionRow[]>('/admin/commission')
+  const past = useApi<Settlement[]>('/admin/settlements')
   const { run, busy, fields } = useAct()
   const [pay, setPay] = useState<Pay | null>(null)
   const [ref, setRef] = useState('')
@@ -30,6 +32,10 @@ export function Finance() {
         { key: 'o', header: 'We owe', cell: (r) => inr(r.owedToVendor), sort: (r) => r.owedToVendor }, { key: 'u', header: 'Owes us', cell: (r) => inr(r.owedToUs), sort: (r) => r.owedToUs },
         { key: 'x', header: '', cell: (r) => <span className="flex flex-wrap gap-2">{r.owedToVendor > 0 && <Button size="sm" onClick={() => open(r, 'to_vendor')}>Record payout</Button>}{r.owedToUs > 0 && <Button size="sm" variant="outline" onClick={() => open(r, 'from_vendor')}>Record receipt</Button>}</span> },
       ]} /></Card>
+      <Card><CardHeader title="Payment history" description="Everything recorded here, newest first." />{past.error ? <LoadError message={past.error.message} /> : <DataTable loading={!past.data} rows={past.data ?? []} rowKey={(r) => r.id} search={(r) => `${r.vendor} ${r.reference}`} empty="Payments you record appear here." columns={[
+        { key: 'v', header: 'Vendor', cell: (r) => <Link className="text-primary" href={`/admin/vendors?id=${r.vendorId}`}>{r.vendor}</Link>, sort: (r) => r.vendor }, { key: 'k', header: 'Type', cell: (r) => (r.direction === 'to_vendor' ? 'Paid to vendor' : 'Received from vendor') }, { key: 'a', header: 'Amount', cell: (r) => inr(r.amount), sort: (r) => r.amount },
+        { key: 'r', header: 'Bank reference', cell: (r) => <span className="break-all">{r.reference}</span> }, { key: 'd', header: 'Date', cell: (r) => fmtDate(r.paidOn), sort: (r) => r.paidOn }, { key: 'n', header: 'Invoices', cell: (r) => r.invoiceCount },
+      ]} />}</Card>
       <Dialog open={!!pay} onClose={() => setPay(null)} title={pay?.direction === 'to_vendor' ? 'Record a payout' : 'Record commission received'} description={pay ? `${pay.row.vendor}: ${inr(pay.amount)}` : ''} size="sm" footer={<><Button variant="outline" onClick={() => setPay(null)}>Close</Button><Button disabled={ref.trim().length < 3} loading={busy === 'pay'} onClick={async () => { if ((await run('pay', () => api.post('/admin/settlements', { vendorId: pay!.row.vendorId, direction: pay!.direction, amount: pay!.amount, reference: ref, paidOn: date }), 'Recorded')).ok) setPay(null) }}>Record</Button></>}>
         <div className="flex flex-col gap-4"><p className="text-sm text-muted-foreground">This does not move money. It marks all pending invoices as settled.</p><Field label="Bank reference (UTR)" htmlFor="utr" error={fields.reference}><Input id="utr" value={ref} onChange={(e) => setRef(e.target.value)} /></Field><Field label="Date" htmlFor="pd" error={fields.paidOn}><Input id="pd" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} /></Field></div>
       </Dialog>
@@ -44,7 +50,7 @@ export function FeedbackPage() {
   return (
     <>
       <PageHeader title="Feedback" description="Hidden feedback does not count towards a vendor's rating." />
-      {!q.data.length ? <Card><EmptyState title="No feedback yet" /></Card> : <div className="grid gap-3 lg:grid-cols-2">{q.data.map((f) => <Card key={f.id} className={`flex flex-col gap-2 p-4 ${f.hidden ? 'opacity-60' : ''}`}><div className="flex flex-wrap items-center justify-between gap-2"><Stars value={f.rating} size="sm" /><span className="flex gap-1">{f.flagged && <Badge tone="warning">Flagged</Badge>}{f.hidden && <Badge>Hidden</Badge>}</span></div><span className="text-sm"><span className="font-semibold">{f.vendor}</span>, rated by {f.customer}</span>{f.comment && <p className="text-sm">{f.comment}</p>}<div className="flex flex-wrap gap-1.5">{f.tags.map((t) => <Badge key={t}>{t}</Badge>)}</div><div className="flex flex-wrap items-center justify-between gap-2"><Link className="text-xs text-primary" href={`/admin/bookings?id=${f.booking}`}>{f.booking} · {fmtDateTime(f.createdAt)}</Link><span className="flex gap-2"><Button size="sm" variant="outline" disabled={!!busy} onClick={() => set(f, { flagged: !f.flagged }, 'Saved')}>{f.flagged ? 'Remove flag' : 'Flag'}</Button><Button size="sm" variant="outline" disabled={!!busy} onClick={() => set(f, { hidden: !f.hidden }, f.hidden ? 'Feedback is visible' : 'Feedback is hidden')}>{f.hidden ? 'Show' : 'Hide'}</Button></span></div></Card>)}</div>}
+      {!q.data.length ? <Card><EmptyState title="No feedback yet" /></Card> : <div className="grid gap-3 lg:grid-cols-2">{q.data.map((f) => <Card key={f.id} className={`flex flex-col gap-2 p-4 ${f.hidden ? 'opacity-60' : ''}`}><div className="flex flex-wrap items-center justify-between gap-2"><Stars value={f.rating} size="sm" /><span className="flex gap-1">{f.flagged && <Badge tone="warning">Flagged</Badge>}{f.hidden && <Badge>Hidden</Badge>}</span></div><span className="text-sm"><span className="font-semibold">{f.vendor}</span>, rated by {f.customer}</span>{f.comment && <p className="text-sm">{f.comment}</p>}<div className="flex flex-wrap gap-1.5">{f.tags.map((t) => <Badge key={t}>{t}</Badge>)}</div><div className="flex flex-wrap items-center justify-between gap-2"><Link className="inline-flex items-center text-xs text-primary" href={`/admin/bookings?id=${f.booking}`}>{f.booking} · {fmtDateTime(f.createdAt)}</Link><span className="flex gap-2"><Button size="sm" variant="outline" disabled={!!busy} onClick={() => set(f, { flagged: !f.flagged }, 'Saved')}>{f.flagged ? 'Remove flag' : 'Flag'}</Button><Button size="sm" variant="outline" disabled={!!busy} onClick={() => set(f, { hidden: !f.hidden }, f.hidden ? 'Feedback is visible' : 'Feedback is hidden')}>{f.hidden ? 'Show' : 'Hide'}</Button></span></div></Card>)}</div>}
     </>
   )
 }

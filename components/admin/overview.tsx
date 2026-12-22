@@ -8,7 +8,7 @@ import { SeriesChart } from '../charts'
 import { Card, KpiCard, PageHeader } from '../kit'
 import { LoadError, Loading } from '../shell'
 
-type Data = { series: SeriesPoint[]; totals: Omit<SeriesPoint, 'period'>; now: { vendorRequests: number; activeVendors: number; needAttention: number; live: number; failedRefunds: number } }
+type Data = { series: SeriesPoint[]; totals: Omit<SeriesPoint, 'period'>; now: { vendorRequests: number; activeVendors: number; needAttention: number; live: number; failedRefunds: number; failedEmails: number; lateJobs: number } }
 export function Overview() {
   const q = useApi<Data>('/admin/analytics/overview', 30_000)
   if (q.error) return <LoadError message={q.error.message} />
@@ -18,6 +18,8 @@ export function Overview() {
     <>
       <PageHeader title="Overview" description="Now, and the last 30 days." />
       {now.failedRefunds > 0 && <Card role="alert" className="border-destructive/40 p-4 text-sm"><span className="font-semibold text-destructive">{now.failedRefunds} refund(s) failed.</span> Open the booking from your alerts and retry.</Card>}
+      {now.lateJobs > 0 && <Card role="alert" className="border-destructive/40 p-4 text-sm"><span className="font-semibold text-destructive">Background work is late.</span> {now.lateJobs} booking(s) should have moved on by now. The server may need a restart.</Card>}
+      {now.failedEmails > 0 && <Card role="alert" className="border-destructive/40 p-4 text-sm"><span className="font-semibold text-destructive">{now.failedEmails} email(s) could not be sent in the last 7 days.</span> Check the email account in the server settings.</Card>}
       <div data-tour="kpis" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <KpiCard label="Need attention" value={now.needAttention} icon={AlertTriangle} tone={now.needAttention ? 'danger' : 'success'} href="/admin/bookings?attention=1" />
         <KpiCard label="Vendor requests" value={now.vendorRequests} icon={ShieldCheck} href="/admin/vendor-requests" />

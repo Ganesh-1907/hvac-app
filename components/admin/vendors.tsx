@@ -10,6 +10,7 @@ import type { Service, Vendor, VendorRow } from '@/lib/types'
 import { fmtDateTime } from '@/lib/utils'
 import { DataTable } from '../data-table'
 import { Badge, Button, ButtonLink, Card, CardHeader, Check, Dialog, Field, PageHeader, Select, Stat, Textarea } from '../kit'
+import { Performance } from '../performance'
 import { LoadError, Loading } from '../shell'
 import { VENDOR_STATUS } from '../status'
 
@@ -88,6 +89,7 @@ function VendorDetail({ id, back }: { id: string; back: string }) {
         {Object.entries(VERIFY_CHECKLIST).map(([k, label]) => <Check key={k} label={label} checked={!!v.checklist[k]} disabled={!!busy} onChange={(on) => run(k, () => api.patch(`${url}/checklist`, { [k]: on }))} />)}
         <div className="flex flex-wrap gap-2"><Button variant="success" disabled={!ready} loading={busy === 'approve'} onClick={() => send('approve', {}, 'Vendor approved')}>Approve vendor</Button><Button variant="outline" onClick={() => setAsk('request-info')}>Ask for information</Button><Button variant="danger" onClick={() => setAsk('reject')}>Reject</Button></div>
       </div></Card>}
+      {['approved', 'suspended'].includes(v.status) && <Performance vendorId={v.id} />}
       <Dialog open={ask === 'reject' || ask === 'request-info'} onClose={() => setAsk(null)} title={ask === 'reject' ? 'Reject this vendor?' : 'Ask for information'} description="The vendor sees this message and gets it by email." footer={<><Button variant="outline" onClick={() => setAsk(null)}>Close</Button><Button variant={ask === 'reject' ? 'danger' : 'primary'} disabled={text.trim().length < 3} loading={!!busy} onClick={() => (ask === 'reject' ? send('reject', { reason: text }, 'Vendor rejected') : send('request-info', { message: text }, 'Request sent'))}>{ask === 'reject' ? 'Reject vendor' : 'Send'}</Button></>}><Field label={ask === 'reject' ? 'Reason' : 'What do you need?'} htmlFor="vm"><Textarea id="vm" value={text} onChange={(e) => setText(e.target.value)} /></Field></Dialog>
       <Dialog open={ask === 'suspend'} onClose={() => setAsk(null)} title={`Suspend ${v.name}?`} size="sm" footer={<><Button variant="outline" onClick={() => setAsk(null)}>Keep active</Button><Button variant="danger" loading={busy === 'suspend'} onClick={() => send('suspend', {}, 'Vendor suspended')}>Suspend vendor</Button></>}><p className="text-sm">They become read-only. Jobs that have not started move to other vendors now. Jobs in progress are marked for you to decide.</p></Dialog>
     </>
