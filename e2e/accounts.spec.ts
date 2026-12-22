@@ -71,6 +71,7 @@ test('a vendor applies, is rejected, applies again and is approved', async ({ pa
     await page.getByLabel(name).setInputFiles({ name: 'scan.png', mimeType: 'image/png', buffer: PNG })
     await expect(page.getByText('Document uploaded')).toBeVisible()
     await page.getByRole('button', { name: 'Dismiss' }).click()
+    await expect(page.getByText('Document uploaded')).toHaveCount(0)
   }
   await page.getByLabel('GSTIN').fill('29AABCW1234F1Z5')
   await page.getByLabel('Aadhaar, last 4 digits only').fill('1234')
