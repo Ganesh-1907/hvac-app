@@ -68,7 +68,8 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
   const qc = useQueryClient()
 
   useEffect(() => {
-    if (!customer) { keepGuest({ draft, step }); return }
+    // An untouched form is not kept: after signing in it would replace the one saved in the account.
+    if (!customer) { keepGuest(draft.items.length ? { draft, step } : null); return }
     if (booked.current) return
     const t = setTimeout(() => { if (!booked.current) api.put('/booking-drafts/current', { data: { draft, step } }).then(() => keepGuest(null)).catch(() => {}) }, 700)
     return () => clearTimeout(t)

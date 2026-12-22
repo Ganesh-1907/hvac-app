@@ -50,6 +50,29 @@ test('a booking begun on one device continues on another', async ({ browser }) =
   await expect(laptop.getByLabel(/Number of/).first()).toHaveValue('7')
 })
 
+for (const how of ['signs in after looking at an empty form', 'is signed out in the middle'])
+  test(`a saved booking form is not lost when someone ${how}`, async ({ page }) => {
+    const email = newCustomer('draft'), user = `(select id from users where email='${email}')`
+    const data = { step: 1, draft: { sectorId: 'offices', items: [{ serviceId: 'ahu', qty: 7, equipment: 'Single-skin AHU', size: 'Small' }], cityId: '', localityId: '', address: '', date: '2099-01-01', slot: 1, companyName: '', contactName: '', contactPhone: '', gstin: '', notes: '' } }
+    sql(`insert into booking_drafts (user_id, data, updated_at) values (${user}, '${JSON.stringify(data)}', now())`)
+    const middle = how.includes('middle')
+    if (middle) {
+      await page.goto('/login?next=/book')
+      await signIn(page, email)
+      await expect(page.getByLabel(/Number of/).first()).toHaveValue('7')
+      sql(`delete from sessions where user_id = ${user}`)
+    } else await page.goto('/book')
+    // Links only from here: a reload would hide the problem.
+    await page.getByRole('link', { name: 'Sign in' }).first().click({ timeout: 25_000 })
+    await page.waitForURL(/\/login/)
+    await signIn(page, email)
+    await page.waitForURL('**/my-bookings')
+    await page.getByRole('link', { name: /New booking|Book a service|Book/ }).locator(visible).first().click()
+    await expect(page.getByLabel(/Number of/).first()).toHaveValue('7')
+    await page.waitForTimeout(1500)
+    expect(sql(`select data->'draft'->'items'->0->>'qty' from booking_drafts where user_id = ${user}`)).toBe('7')
+  })
+
 test('a sector link shows its limits, and a closed sector cannot be booked', async ({ page }) => {
   sql(`update sectors set enabled = true where id = 'pharma'`)
   await page.goto('/book?sector=pharma')
