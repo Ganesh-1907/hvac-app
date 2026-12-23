@@ -64,6 +64,7 @@ export function Landing() {
           <p className="max-w-2xl text-pretty text-muted-foreground">Each sector shows only the services that apply to it. Some areas are not covered yet for safety and compliance reasons.</p>
         </div>
         <div data-tour="sectors" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {sectors && !sectors.length && <p className="text-muted-foreground">We are getting ready. Please check back soon.</p>}
           {!sectors && [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-48" />)}
           {sectors?.map((s) => {
             const on = s.enabled

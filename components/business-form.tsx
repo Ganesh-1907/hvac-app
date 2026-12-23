@@ -39,7 +39,7 @@ export function BusinessFields({ d, set, errors }: { d: Business; set: (p: Parti
         <Field label="Business address" htmlFor="b-addr" error={errors.address} className="sm:col-span-2"><Input id="b-addr" value={d.address} onChange={(e) => set({ address: e.target.value })} /></Field>
         <Field label="How far will you travel? (km)" htmlFor="b-km" error={errors.radiusKm} hint="Orders beyond this distance are not sent to you."><Input id="b-km" type="number" inputMode="numeric" min={1} max={500} value={d.radiusKm || ''} onChange={(e) => set({ radiusKm: Number(e.target.value) })} /></Field>
       </div>
-      <Field label="Sectors you serve" error={errors.sectorIds}><div className="flex flex-wrap gap-2">{sectors?.map((s) => <Chip key={s.id} on={d.sectorIds.includes(s.id)} onClick={() => pickSector(s.id)}>{s.name}</Chip>)}</div></Field>
+      <Field label="Sectors you serve" error={errors.sectorIds}>{sectors && !sectors.length && <p className="text-sm text-muted-foreground">No sectors are open yet. Please check back soon.</p>}<div className="flex flex-wrap gap-2">{sectors?.map((s) => <Chip key={s.id} on={d.sectorIds.includes(s.id)} onClick={() => pickSector(s.id)}>{s.name}</Chip>)}</div></Field>
       {d.sectorIds.length > 0 && <Field label="Services you offer" error={errors.serviceIds}><div className="flex flex-col gap-4">{sectors?.filter((s) => d.sectorIds.includes(s.id)).map((s) => <SectorServices key={s.id} id={s.id} name={s.name} picked={d.serviceIds} onPick={(serviceIds) => set({ serviceIds })} />)}</div></Field>}
     </>
   )

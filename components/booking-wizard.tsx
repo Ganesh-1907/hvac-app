@@ -211,6 +211,7 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
               {step === 0 && (
                 <Card>
                   <CardHeader title="Which kind of facility?" description="Services and prices adjust to the sector you pick." />
+                  {sectors && !sectors.length && <p className="px-5 pt-5 text-sm text-muted-foreground">Nothing can be booked yet. Please check back soon.</p>}
                   <div className="grid gap-3 p-5 sm:grid-cols-2" role="radiogroup" aria-label="Sector">
                     {sectors?.map((s) => {
                       const on = s.enabled

@@ -4,10 +4,11 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '@/lib/api'
 import { useAct, useApi, useSectors } from '@/lib/hooks'
-import type { City, Sector, Service } from '@/lib/types'
+import type { City, Service } from '@/lib/types'
 import { cn, inr, toPaise } from '@/lib/utils'
 import { DataTable } from '../data-table'
-import { Badge, Button, Card, Dialog, Field, Input, PageHeader, Switch, Tabs, Textarea } from '../kit'
+import { Badge, Button, Card, Dialog, EmptyState, Field, Input, PageHeader, Switch, Tabs, Textarea } from '../kit'
+import { SectorIcon, SECTOR_ICONS } from '../sector-icon'
 import { LoadError, Loading } from '../shell'
 
 export function Catalog() {
@@ -44,23 +45,43 @@ function Services() {
           {text('name', 'Name')}
           <div className="grid gap-4 sm:grid-cols-2">{text('price', 'Base price (₹, before GST)')}{text('unit', 'Unit', 'For example: per unit, per TR')}</div>
           {text('qtyLabel', 'Quantity question', 'For example: Number of units')}{text('equipment', 'Equipment types', 'Separate with commas')}{text('sizes', 'Sizes and price multipliers (optional)', 'For example: Small=1, Medium=1.4, Large=1.9', sizes === undefined ? 'Write it like Small=1, Large=1.9' : undefined)}
-          <Field label="Sectors" error={fields.sectorIds}><div className="flex flex-wrap gap-2">{sectors?.map((s) => { const on = !!e?.sectorIds.includes(s.id); return <button key={s.id} type="button" aria-pressed={on} onClick={() => setE({ ...e!, sectorIds: on ? e!.sectorIds.filter((x) => x !== s.id) : [...e!.sectorIds, s.id] })} className={cn('rounded-full border px-3 py-1.5 text-sm', on ? 'border-primary bg-primary/10 text-primary' : 'border-border')}>{s.short}</button> })}</div></Field>
+          <Field label="Sectors" error={fields.sectorIds}>{sectors && !sectors.length && <p className="text-sm text-warning">Add a sector first, in the Sectors tab.</p>}<div className="flex flex-wrap gap-2">{sectors?.map((s) => { const on = !!e?.sectorIds.includes(s.id); return <button key={s.id} type="button" aria-pressed={on} onClick={() => setE({ ...e!, sectorIds: on ? e!.sectorIds.filter((x) => x !== s.id) : [...e!.sectorIds, s.id] })} className={cn('rounded-full border px-3 py-1.5 text-sm', on ? 'border-primary bg-primary/10 text-primary' : 'border-border')}>{s.short}</button> })}</div></Field>
           <div className="flex items-center justify-between"><span className="text-sm font-medium">Customers can book this</span><Switch label="Customers can book this" checked={!!e?.active} onChange={(active) => setE({ ...e!, active })} /></div>
         </div>
       </Dialog>
     </Card>
   )
 }
+type SectorEdit = { id?: string; name: string; short: string; icon: string; factor: string; description: string; exclusion: string; enabled: boolean }
 function Sectors() {
   const list = useSectors()
   const { run, busy, fields } = useAct()
-  const [e, setE] = useState<(Omit<Sector, 'factor'> & { factor: string }) | null>(null)
+  const [e, setE] = useState<SectorEdit | null>(null)
   if (!list) return <Loading />
+  const add = <Button className="self-start" onClick={() => setE({ name: '', short: '', icon: 'Building2', factor: '1', description: '', exclusion: '', enabled: true })}><Plus /> Add sector</Button>
+  const save = async () => {
+    const { id, ...x } = e!
+    const d = { ...x, short: x.short.trim() || x.name.trim().slice(0, 30), factor: Number(x.factor), exclusion: x.exclusion.trim() || null }
+    if ((await run('save', () => (id ? api.patch(`/admin/sectors/${id}`, d) : api.post('/admin/sectors', d)), id ? 'Sector saved' : 'Sector added')).ok) setE(null)
+  }
   return (
-    <div className="grid gap-3 md:grid-cols-2">
-      {list.map((s) => <Card key={s.id} className="flex flex-col gap-3 p-4"><div className="flex items-start justify-between gap-3"><span className="font-semibold">{s.name}</span><Switch label={`${s.name} open for booking`} checked={s.enabled} disabled={!!busy} onChange={(enabled) => run('on', () => api.patch(`/admin/sectors/${s.id}`, { enabled }), enabled ? `${s.short} is open` : `${s.short} is closed`)} /></div><p className="text-sm text-muted-foreground">{s.description}</p>{s.exclusion && <p className="text-xs text-warning">{s.exclusion}</p>}<div className="flex items-center justify-between text-sm"><span>Price multiplier: {s.factor}</span><Button size="sm" variant="outline" onClick={() => setE({ ...s, factor: String(s.factor) })}>Edit</Button></div></Card>)}
-      <Dialog open={!!e} onClose={() => setE(null)} title={e?.name ?? ''} footer={<><Button variant="outline" onClick={() => setE(null)}>Close</Button><Button disabled={!(Number(e?.factor) > 0)} loading={busy === 'save'} onClick={async () => { if ((await run('save', () => api.patch(`/admin/sectors/${e!.id}`, { factor: Number(e!.factor), description: e!.description, exclusion: e!.exclusion || null }), 'Sector saved')).ok) setE(null) }}>Save</Button></>}>
-        <div className="flex flex-col gap-4"><Field label="Price multiplier" htmlFor="x-f" hint="1 = base price, 1.1 = 10% more" error={fields.factor}><Input id="x-f" inputMode="decimal" value={e?.factor ?? ''} onChange={(x) => setE({ ...e!, factor: x.target.value })} /></Field><Field label="Description" htmlFor="x-d" error={fields.description}><Textarea id="x-d" value={e?.description ?? ''} onChange={(x) => setE({ ...e!, description: x.target.value })} /></Field><Field label="Not covered (optional)" htmlFor="x-e"><Textarea id="x-e" value={e?.exclusion ?? ''} onChange={(x) => setE({ ...e!, exclusion: x.target.value })} /></Field></div>
+    <div className="flex flex-col gap-3">
+      {!list.length ? <Card><EmptyState title="No sectors yet" description="A sector is a kind of customer site, such as offices or hotels. Add one first, then add its services." action={add} /></Card> : add}
+      <div className="grid gap-3 md:grid-cols-2">
+        {list.map((s) => <Card key={s.id} className="flex flex-col gap-3 p-4"><div className="flex items-start justify-between gap-3"><span className="flex items-center gap-2 font-semibold"><SectorIcon name={s.icon} className="size-5 shrink-0 text-primary" />{s.name}</span><Switch label={`${s.name} open for booking`} checked={s.enabled} disabled={!!busy} onChange={(enabled) => run('on', () => api.patch(`/admin/sectors/${s.id}`, { enabled }), enabled ? `${s.short} is open` : `${s.short} is closed`)} /></div><p className="text-sm text-muted-foreground">{s.description}</p>{s.exclusion && <p className="text-xs text-warning">{s.exclusion}</p>}<div className="flex items-center justify-between text-sm"><span>Price multiplier: {s.factor}</span><Button size="sm" variant="outline" onClick={() => setE({ id: s.id, name: s.name, short: s.short, icon: s.icon, factor: String(s.factor), description: s.description, exclusion: s.exclusion ?? '', enabled: s.enabled })}>Edit</Button></div></Card>)}
+      </div>
+      <Dialog open={!!e} onClose={() => setE(null)} title={e?.id ? 'Edit sector' : 'Add sector'} footer={<><Button variant="outline" onClick={() => setE(null)}>Close</Button><Button disabled={!e?.name.trim() || !e.description.trim() || !(Number(e.factor) > 0)} loading={busy === 'save'} onClick={save}>Save</Button></>}>
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Name" htmlFor="x-n" hint="For example: Commercial offices" error={fields.name}><Input id="x-n" maxLength={80} value={e?.name ?? ''} onChange={(x) => setE({ ...e!, name: x.target.value })} /></Field>
+            <Field label="Short name (optional)" htmlFor="x-s" hint="For example: Offices" error={fields.short}><Input id="x-s" maxLength={30} value={e?.short ?? ''} onChange={(x) => setE({ ...e!, short: x.target.value })} /></Field>
+          </div>
+          <Field label="Description" htmlFor="x-d" hint="Customers see this when they choose a sector." error={fields.description}><Textarea id="x-d" maxLength={300} value={e?.description ?? ''} onChange={(x) => setE({ ...e!, description: x.target.value })} /></Field>
+          <Field label="Picture" error={fields.icon}><div role="radiogroup" aria-label="Picture" className="flex flex-wrap gap-2">{SECTOR_ICONS.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={e?.icon === id} aria-label={label} title={label} onClick={() => setE({ ...e!, icon: id })} className={cn('flex size-11 items-center justify-center rounded-xl border', e?.icon === id ? 'border-primary bg-primary/10 text-primary' : 'border-border')}><SectorIcon name={id} className="size-5" /></button>)}</div></Field>
+          <Field label="Price multiplier" htmlFor="x-f" hint="1 = base price, 1.1 = 10% more" error={fields.factor}><Input id="x-f" inputMode="decimal" value={e?.factor ?? ''} onChange={(x) => setE({ ...e!, factor: x.target.value })} /></Field>
+          <Field label="Not covered (optional)" htmlFor="x-e" error={fields.exclusion}><Textarea id="x-e" maxLength={500} value={e?.exclusion ?? ''} onChange={(x) => setE({ ...e!, exclusion: x.target.value })} /></Field>
+          <div className="flex items-center justify-between"><span className="text-sm font-medium">Open for booking</span><Switch label="Open for booking" checked={!!e?.enabled} onChange={(enabled) => setE({ ...e!, enabled })} /></div>
+        </div>
       </Dialog>
     </div>
   )

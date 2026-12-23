@@ -198,3 +198,22 @@ test('the browser tab has an icon, and data left by the old prototype is removed
   await page.reload()
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage))).toEqual(['other'])
 })
+
+test('an admin adds a sector and customers see it', async ({ browser, page }, info) => {
+  const name = `Schools ${info.project.name} ${Date.now()}`
+  const admin = await as(browser, 'admin')
+  await admin.goto('/admin/services')
+  await admin.getByRole('tab', { name: 'Sectors' }).or(admin.getByRole('button', { name: 'Sectors', exact: true })).first().click()
+  await admin.getByRole('button', { name: 'Add sector' }).click()
+  const form = admin.getByRole('dialog')
+  await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await form.getByLabel('Name', { exact: true }).fill(name)
+  await form.getByLabel('Description').fill('Classrooms and labs.')
+  await form.getByRole('radio', { name: 'Lab' }).click()
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(admin.getByText('Sector added')).toBeVisible()
+  await expect(admin.getByRole('switch', { name: `${name} open for booking` })).toBeVisible()
+  await page.goto('/book')
+  await expect(page.getByRole('radio', { name: new RegExp(name) })).toBeEnabled()
+  sql(`delete from sectors where name = '${name}'`)
+})
