@@ -89,7 +89,7 @@ export function NotificationBell() {
       </Button>
       <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="glass fixed inset-x-4 top-16 z-50 mt-2 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-[22rem] overflow-hidden rounded-2xl border border-border shadow-xl">
+          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="bg-popover text-popover-foreground fixed inset-x-4 top-16 z-50 mt-2 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-[22rem] overflow-hidden rounded-2xl border border-border shadow-xl">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
               <span className="text-sm font-semibold">Notifications</span>
               <button type="button" className="text-xs font-medium text-primary disabled:opacity-50" disabled={!unread} onClick={() => read()}>
@@ -164,7 +164,7 @@ export function RoleMenu() {
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div role="menu" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="glass absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-border p-1.5 shadow-xl">
+          <motion.div role="menu" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="bg-popover text-popover-foreground absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-border p-1.5 shadow-xl">
             <p className="flex flex-col px-3 py-2"><span className="truncate text-sm font-semibold">{me.name}</span><span className="truncate text-xs text-muted-foreground">{me.email}</span></p>
             <Link role="menuitem" href={ROLE_HOME[me.role]} onClick={() => setOpen(false)} className={item}>{me.role === 'customer' ? 'My bookings' : 'Dashboard'}</Link>
             {profile && <Link role="menuitem" href={profile} onClick={() => setOpen(false)} className={item}><UserRound className="size-4" /> My details</Link>}
