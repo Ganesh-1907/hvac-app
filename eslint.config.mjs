@@ -10,5 +10,5 @@ export default defineConfig([
   { files: ['e2e/**'], rules: { 'no-restricted-globals': 'off' } },
   // This one only deletes what the old prototype stored.
   { files: ['public/cleanup.js'], rules: { 'no-restricted-globals': 'off' } },
-  globalIgnores(['.next/**', 'out/**', 'next-env.d.ts', 'test-results/**', 'playwright-report/**']),
+  globalIgnores(['.next/**', 'android/**', 'out/**', 'next-env.d.ts', 'test-results/**', 'playwright-report/**']),
 ])

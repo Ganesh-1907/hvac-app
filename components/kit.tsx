@@ -74,11 +74,7 @@ export function PageHeader({ title, description, action, eyebrow }: { title: str
 const inputCls = 'h-10 w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground/70 transition focus-visible:border-ring focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/15 disabled:opacity-60 aria-[invalid=true]:border-destructive'
 export const Input = ({ className, ...p }: React.InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cn(inputCls, className)} />
 export const Textarea = ({ className, ...p }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea {...p} className={cn(inputCls, 'h-auto min-h-20 py-2 leading-relaxed', className)} />
-export const Select = ({ className, children, ...p }: React.SelectHTMLAttributes<HTMLSelectElement>) => (
-  <select {...p} className={cn(inputCls, 'cursor-pointer pr-8', className)}>
-    {children}
-  </select>
-)
+export { Select } from './select'
 
 export function Field({ label, error, hint, children, className, htmlFor }: { label: string; error?: string; hint?: ReactNode; children: ReactNode; className?: string; htmlFor?: string }) {
   return (
@@ -162,6 +158,8 @@ function useEscape(open: boolean, close: () => void, ref: React.RefObject<HTMLEl
       ;(el ?? ref.current)?.focus()
     }, 50)
     const onKey = (e: KeyboardEvent) => {
+      // An open dropdown list handles its own keys; Escape closes only the list.
+      if (document.querySelector('[role=combobox][aria-expanded=true]')) return
       if (e.key === 'Escape') latest.current()
       if (e.key === 'Tab' && ref.current) {
         const f = Array.from(ref.current.querySelectorAll<HTMLElement>('input, select, textarea, button, [href], [tabindex]:not([tabindex="-1"])')).filter((x) => !x.hasAttribute('disabled'))

@@ -30,7 +30,7 @@ export function CustomerBookingDetail() {
   const [rating, setRating] = useState(0)
   const [tags, setTags] = useState<string[]>([])
   const [comment, setComment] = useState('')
-  const refund = useApi<{ allowed: boolean; amount: number; rule: string; paid: number }>(cancelOpen ? `/bookings/${id}/cancel-preview` : null)
+  const refund = useApi<{ allowed: boolean; amount: number; pct: number; rule: string; paid: number; received: number; feeKept: number }>(cancelOpen || q.data?.status === 'awaiting_vendor' ? `/bookings/${id}/cancel-preview` : null)
   const move = useApi<{ allowed: boolean; fee: number; feeWithGst: number; freeHours: number }>(resOpen ? `/bookings/${id}/reschedule-preview` : null)
 
   const b = q.data
@@ -73,12 +73,12 @@ export function CustomerBookingDetail() {
             <AlertTriangle className="mt-0.5 size-5 text-destructive" />
             <div className="flex flex-col">
               <span className="font-semibold">No vendor is available in range right now</span>
-              <span className="text-sm text-muted-foreground">Our team has been alerted. You can try another slot or cancel with a full refund.</span>
+              <span className="text-sm text-muted-foreground">Our team has been alerted. You can try another slot or cancel{refund.data?.paid ? (refund.data.pct === 100 ? ' with a full refund' : `. Your refund would be ${inr(refund.data.amount)} (${refund.data.pct}%)`) : ''}.</span>
             </div>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => setResOpen(true)}>Try another slot</Button>
-            <Button variant="danger" onClick={() => setCancelOpen(true)}>Cancel with full refund</Button>
+            <Button variant="danger" onClick={() => setCancelOpen(true)}>{refund.data?.paid && refund.data.pct === 100 ? 'Cancel with full refund' : 'Cancel booking'}</Button>
           </div>
         </Card>
       )}
@@ -205,9 +205,11 @@ export function CustomerBookingDetail() {
           <Field label="Reason" htmlFor="cr">
             <Select id="cr" value={reason} onChange={(e) => setReason(e.target.value)}>{CANCEL_REASONS.map((r) => <option key={r}>{r}</option>)}</Select>
           </Field>
-          <div className="flex items-baseline justify-between rounded-xl bg-secondary p-4">
-            <span className="text-sm">Refund you will receive</span>
-            <span className="font-heading text-2xl font-bold">{refund.data ? inr(refund.data.amount) : '…'}</span>
+          <div className="flex flex-col gap-2 rounded-xl bg-secondary p-4 text-sm">
+            {!!refund.data?.received && <div className="flex justify-between gap-3"><span>You paid</span><span>{inr(refund.data.received)}</span></div>}
+            {!!refund.data?.feeKept && <div className="flex justify-between gap-3"><span>Reschedule fee, not refunded</span><span>−{inr(refund.data.feeKept)}</span></div>}
+            {!!refund.data?.paid && <div className="flex justify-between gap-3"><span>Refund rate</span><span>{refund.data.pct}% of {inr(refund.data.paid)}</span></div>}
+            <div className="flex items-baseline justify-between gap-3"><span className="font-medium">Refund you will receive</span><span className="font-heading text-2xl font-bold">{refund.data ? inr(refund.data.amount) : '…'}</span></div>
           </div>
         </div>
       </Dialog>
@@ -216,7 +218,7 @@ export function CustomerBookingDetail() {
         open={resOpen}
         onClose={() => setResOpen(false)}
         title="Reschedule booking"
-        description={!move.data ? 'Checking…' : move.data.fee ? `Less than ${move.data.freeHours} hours before the slot: a fee of ${inr(move.data.feeWithGst)} including GST applies.` : 'No fee for this change.'}
+        description={!move.data ? 'Checking…' : move.data.fee ? `Your current visit is less than ${move.data.freeHours} hours away, so moving it costs ${inr(move.data.feeWithGst)} (${inr(move.data.fee)} + GST), whichever new date you choose.` : 'No fee for this change.'}
         footer={<><Button variant="outline" onClick={() => setResOpen(false)}>Close</Button><Button disabled={!move.data} loading={busy === 'move'} onClick={async () => { if ((await run('move', () => api.post(`${url}/reschedule`, { date: newDate, slot: newSlot, expectedFee: move.data!.feeWithGst }), 'Booking rescheduled')).ok) setResOpen(false) }}>Confirm{move.data?.fee ? ` (+${inr(move.data.feeWithGst)})` : ''}</Button></>}
       >
         <div className="grid gap-4 sm:grid-cols-2">

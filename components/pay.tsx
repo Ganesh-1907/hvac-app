@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { api } from '@/lib/api'
+import { api, IS_APP } from '@/lib/api'
 import { useAct } from '@/lib/hooks'
 import { inr } from '@/lib/utils'
 import { Button, Dialog } from './kit'
@@ -33,9 +33,19 @@ export function usePay(onPaid?: (number: string) => void) {
     if (!r.ok) return
     const o = r.data
     if (o.provider === 'fake') return setTest(o)
+    const options = { key: o.key, order_id: o.orderId, amount: o.amount, currency: o.currency, name: 'HVAC Services Platform', description: `${o.number}: ${o.title}`, prefill: { name: o.contactName, contact: `+91${o.contactPhone}` }, theme: { color: '#0e7490' } }
+    if (IS_APP) {
+      // Razorpay's own phone screen, so UPI apps such as PhonePe and Google Pay can open.
+      try {
+        const x = await (await import('@/lib/native')).RazorpayCheckout.open({ options })
+        if (x.paid) return verify(x, o.number)
+        if (x.message) toast(x.message, 'error')
+      } catch { toast('The payment window could not open. Check your internet and try again.', 'error') }
+      return
+    }
     try { await loadRazorpay() } catch { return toast('The payment window could not open. Check your internet and try again.', 'error') }
     new window.Razorpay!({
-      key: o.key, order_id: o.orderId, amount: o.amount, currency: o.currency, name: 'HVAC Services Platform', description: `${o.number}: ${o.title}`, prefill: { name: o.contactName, contact: `+91${o.contactPhone}` }, theme: { color: '#0e7490' },
+      ...options,
       handler: (x: RazorpayResult) => verify({ orderId: x.razorpay_order_id, paymentId: x.razorpay_payment_id, signature: x.razorpay_signature }, o.number),
     }).open()
   }

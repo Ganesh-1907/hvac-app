@@ -5,12 +5,11 @@ export const IS_APP = process.env.NEXT_PUBLIC_APP === '1'
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public fields: Record<string, string> = {}) { super(message) }
 }
-type Tokens = { accessToken: string; refreshToken: string; expiresAt: string }
+export type Tokens = { accessToken: string; refreshToken: string; expiresAt: string }
 /** The website uses an httpOnly cookie. The mobile app keeps tokens in the phone's secure storage. */
 export interface TokenStore { load(): Promise<Tokens | null>; save(t: Tokens | null): Promise<void> }
-let memory: Tokens | null = null
-let store: TokenStore = { load: async () => memory, save: async (t) => { memory = t } }
-/** Call once at app start with a Capacitor secure-storage adapter. Until then, app logins last until it closes. */
+let store: TokenStore = { load: async () => (IS_APP ? (await import('./native')).secureStore.load() : null), save: async (t) => { if (IS_APP) await (await import('./native')).secureStore.save(t) } }
+/** Tests use their own store. */
 export const setTokenStore = (s: TokenStore) => { store = s }
 
 let current: Promise<Tokens | null> | null = null
@@ -66,7 +65,9 @@ export const api = {
     return json<T>(p, 'POST', f)
   },
   download: async (p: string, filename: string) => {
-    const url = URL.createObjectURL(await (await send(p)).blob())
+    const blob = await (await send(p)).blob()
+    if (IS_APP) return (await import('./native')).shareFile(blob, filename)
+    const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
     a.download = filename

@@ -3,7 +3,7 @@
 import { FileText } from 'lucide-react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
-import { api, fileUrl, qs } from '@/lib/api'
+import { api, fileUrl, IS_APP, qs } from '@/lib/api'
 import { VERIFY_CHECKLIST } from '@/lib/config'
 import { useAct, useApi, useCities, useSectors } from '@/lib/hooks'
 import type { Service, Vendor, VendorRow } from '@/lib/types'
@@ -63,6 +63,7 @@ function VendorDetail({ id, back }: { id: string; back: string }) {
   const ready = Object.keys(VERIFY_CHECKLIST).every((k) => v.checklist[k])
   const send = async (path: string, body: object, done: string) => { if ((await run(path, () => api.post(`${url}/${path}`, body), done)).ok) { setAsk(null); setText('') } }
   const view = (docId: string) => {
+    if (IS_APP) return run(docId, async () => { const { url: link } = await api.get<{ url: string }>(`/admin/vendor-documents/${docId}/url`); await (await import('@/lib/native')).openLink(fileUrl(link)) })
     // Opened before the request, or phones block it as a pop-up.
     const tab = window.open('', '_blank')
     run(docId, async () => {

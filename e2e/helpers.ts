@@ -27,6 +27,13 @@ export const smallTargets = (page: Page) => page.evaluate(() => [...document.que
   if (!box.width || style.visibility === 'hidden' || (e.tagName === 'A' && style.display === 'inline')) return []
   return box.height < 43.5 || box.width < 43.5 ? [`${e.tagName} "${(e.getAttribute('aria-label') ?? e.textContent ?? input.type).trim().slice(0, 30)}" ${Math.round(box.width)}x${Math.round(box.height)}`] : []
 }))
+/** Chooses from one of our dropdowns by its text, or by position. */
+export async function pick(page: Page, label: string, option: string | number) {
+  await page.getByLabel(label, { exact: true }).click()
+  const list = page.getByRole('listbox')
+  await (typeof option === 'number' ? list.getByRole('option').nth(option) : list.getByRole('option', { name: option, exact: true })).click()
+  await expect(list).toHaveCount(0)
+}
 export const numberOf = (page: Page) => new URL(page.url()).searchParams.get('id')!
 
 /** Fills the booking form and pays. Leaves the page on the booking. */
@@ -36,8 +43,8 @@ export async function book(page: Page, day: number, qty = 2, payNow = true) {
   await page.getByRole('button', { name: /AHU/ }).first().click()
   await page.getByLabel(/Number of/).first().fill(String(qty))
   await page.getByRole('button', { name: 'Continue' }).click()
-  await page.getByLabel('City').selectOption({ label: 'Hyderabad' })
-  await page.getByLabel('Locality').selectOption({ label: 'Madhapur' })
+  await pick(page, 'City', 'Hyderabad')
+  await pick(page, 'Locality', 'Madhapur')
   await page.getByLabel('Site address').fill('Tower 1, Cyber Park')
   await page.getByRole('radiogroup', { name: 'Date' }).getByRole('radio').nth(day).click()
   await page.getByRole('radio', { name: /11 AM – 2 PM/ }).click()

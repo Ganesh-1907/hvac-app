@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { acceptAndAssign, as, book, finish, offeredTo, PASSWORD, sql } from './helpers'
+import { acceptAndAssign, as, book, finish, offeredTo, PASSWORD, sql, pick } from './helpers'
 
 /** Gaps found when every screen was checked against the plan. */
 const visible = 'visible=true'
@@ -94,7 +94,7 @@ test('prices say "from" until they are final, and a contract lists each equipmen
   const kinds = page.getByLabel('Equipment category')
   const add = page.getByRole('button', { name: 'Add category' })
   while (await add.isVisible()) await add.click()
-  const picked = await kinds.evaluateAll((all) => all.map((x) => (x as HTMLSelectElement).value))
+  const picked = await kinds.evaluateAll((all) => all.map((x) => x.textContent))
   expect(picked.length).toBeGreaterThan(3)
   expect(new Set(picked).size).toBe(picked.length)
   await expect(page.getByText(/only once/)).toHaveCount(0)
@@ -103,13 +103,13 @@ test('prices say "from" until they are final, and a contract lists each equipmen
 test('one vendor’s performance is shown to that vendor and to an admin', async ({ browser }) => {
   const vendor = await as(browser, 'vendor1')
   await vendor.goto('/vendor/analytics')
-  await vendor.getByLabel('Group by').selectOption('month')
+  await pick(vendor, 'Group by', 'Month')
   await expect(vendor.getByText('Before GST').locator(visible).first()).toBeVisible()
   const admin = await as(browser, 'admin')
   await admin.goto(`/admin/vendors?id=${sql(`select id from vendors where email='vendor1@test.example'`)}`)
   await expect(admin.getByRole('heading', { name: 'Performance' })).toBeVisible()
   await expect(admin.getByText('Orders offered')).toBeVisible()
-  await admin.getByLabel('Group by').selectOption('week')
+  await pick(admin, 'Group by', 'Week')
   await expect(admin.getByText('Before GST').locator(visible).first()).toBeVisible()
 })
 

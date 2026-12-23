@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { as, emailedCode, PASSWORD, sql } from './helpers'
+import { as, emailedCode, PASSWORD, sql, pick } from './helpers'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 
@@ -8,8 +8,8 @@ test('a guest books, signs up with an emailed code, and keeps the booking form',
   await page.getByRole('button', { name: /AHU/ }).first().click()
   await page.getByLabel(/Number of/).first().fill('3')
   await page.getByRole('button', { name: 'Continue' }).click()
-  await page.getByLabel('City').selectOption({ label: 'Hyderabad' })
-  await page.getByLabel('Locality').selectOption({ label: 'Madhapur' })
+  await pick(page, 'City', 'Hyderabad')
+  await pick(page, 'Locality', 'Madhapur')
   await page.getByLabel('Site address').fill('Guest Tower')
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByLabel('Company name').fill('New Co')
@@ -75,8 +75,8 @@ test('a vendor applies, is rejected, applies again and is approved', async ({ pa
   }
   await page.getByLabel('GSTIN').fill('29AABCW1234F1Z5')
   await page.getByLabel('Aadhaar, last 4 digits only').fill('1234')
-  await page.getByLabel('City').selectOption({ label: 'Bangalore' })
-  await page.getByLabel('Locality').selectOption({ index: 1 })
+  await pick(page, 'City', 'Bangalore')
+  await pick(page, 'Locality', 0)
   await page.getByLabel('Business address').fill('Shop 5, Main Road')
   await page.getByRole('button', { name: /offices/ }).click()
   await page.getByRole('button', { name: /AHU/ }).click()

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { acceptAndAssign, as, book, finish, offeredTo, sql } from './helpers'
+import { acceptAndAssign, as, book, finish, offeredTo, sql, pick, numberOf } from './helpers'
 
 test('a paid booking runs to invoice, payout figures and rating', async ({ browser }) => {
   const customer = await as(browser, 'customer')
@@ -107,7 +107,7 @@ test('new commission applies to new jobs only, and pay-later works', async ({ br
   const admin = await as(browser, 'admin')
   await admin.goto('/admin/settings')
   await admin.getByLabel('Default commission (%)').fill('15')
-  await admin.getByLabel('When customers pay').selectOption('B')
+  await pick(admin, 'When customers pay', 'To the vendor, after the service')
   await admin.getByRole('button', { name: 'Save changes' }).click()
   await expect(admin.getByText('Settings saved')).toBeVisible()
   try {
@@ -123,7 +123,7 @@ test('new commission applies to new jobs only, and pay-later works', async ({ br
     await expect(vendor.getByText(/\(12%\)/).locator('visible=true').first()).toBeVisible()
   } finally {
     await admin.getByLabel('Default commission (%)').fill('12')
-    await admin.getByLabel('When customers pay').selectOption('A')
+    await pick(admin, 'When customers pay', 'Online, when booking')
     await admin.getByRole('button', { name: 'Save changes' }).click()
     await expect.poll(() => sql(`select data->>'paymentFlow' from settings`)).toBe('A')
   }
@@ -183,4 +183,54 @@ test('opening a dialog does not pull the cursor out of a field already in use', 
     await new Promise((ok) => setTimeout(ok, 200))
   })
   await expect(vendor.getByLabel('Mobile number')).toBeFocused()
+})
+
+test('a dropdown opens rounded and next to its field, also inside a dialog', async ({ browser }) => {
+  const page = await as(browser, 'customer')
+  const near = async (label: string) => {
+    const field = page.getByLabel(label, { exact: true }), list = page.getByRole('listbox')
+    await field.click()
+    await expect(list.getByRole('option').first()).toBeVisible()
+    const popup = page.locator('[data-side]').filter({ has: list }).last()
+    await expect.poll(async () => {
+      const f = (await field.boundingBox())!, p = (await popup.boundingBox())!, v = page.viewportSize()!
+      const gap = p.y >= f.y ? p.y - (f.y + f.height) : f.y - (p.y + p.height)
+      return gap >= 0 && gap <= 12 && Math.abs(p.x - f.x) <= 12 && p.width >= f.width - 2 && p.x >= 0 && p.x + p.width <= v.width && p.y >= 0 && p.y + p.height <= v.height
+    }, { message: `${label} opens next to its field` }).toBe(true)
+    expect(await popup.evaluate((e) => parseFloat(getComputedStyle(e).borderRadius) || parseFloat(getComputedStyle(e.firstElementChild!).borderRadius))).toBeGreaterThanOrEqual(12)
+    return list
+  }
+  await book(page, 5)
+  await page.getByRole('button', { name: 'Reschedule' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Reschedule booking' })
+  await expect(dialog).toContainText('No fee')
+  const list = await near('New date')
+  // Escape closes the list and leaves the dialog open.
+  await page.keyboard.press('Escape')
+  await expect(list).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await (await near('New slot')).getByRole('option', { name: '2 PM – 5 PM' }).click()
+  await expect(page.getByLabel('New slot')).toContainText('2 PM – 5 PM')
+  await expect(dialog).toBeVisible()
+  // With no list open, Escape closes the dialog again.
+  await expect(list).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+})
+test('without a vendor, the page promises only the refund that will be paid', async ({ browser }) => {
+  const page = await as(browser, 'customer')
+  await book(page, 6)
+  const n = numberOf(page), total = Number(sql(`select total from bookings where number='${n}'`))
+  const waiting = (late: boolean) => sql(`update bookings set status='awaiting_vendor', vendor_id=null, offer_id=null, accept_by=null, moved_late=${late} where number='${n}'`)
+  waiting(false)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Cancel with full refund' })).toBeVisible()
+  waiting(true)
+  await page.reload()
+  await expect(page.getByText('(50%)')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel with full refund' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Cancel booking' }).click()
+  const inr = (p: number) => `₹${(p / 100).toLocaleString('en-IN')}`
+  await expect(page.getByRole('dialog')).toContainText(`50% of ${inr(total)}`)
+  await expect(page.getByRole('dialog')).toContainText(inr(Math.round(total / 200) * 100))
 })

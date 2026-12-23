@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 import { createContext, useCallback, useContext, useState } from 'react'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { NativeApp } from './native-app'
 import { TourProvider } from './tour/tour'
 
 type Kind = 'success' | 'error' | 'info'
@@ -33,6 +34,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={client}>
         <ToastContext.Provider value={toast}>
+          <NativeApp />
           <TourProvider>{children}</TourProvider>
           <div className="no-print pointer-events-none fixed right-4 top-[calc(5rem+env(safe-area-inset-top))] z-[80] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
             <AnimatePresence>

@@ -280,7 +280,7 @@ function Wizard({ start, customer, otherRole }: { start: Saved; customer: boolea
                                   <p className="text-sm text-muted-foreground">Build your AMC: choose the equipment categories and how many of each are covered.</p>
                                   {item.bundle!.map((b, bi) => (
                                     <div key={bi} className="flex flex-wrap items-center gap-2">
-                                      <Select aria-label="Equipment category" className="flex-1" value={b.serviceId} onChange={(e) => updateItem(k, { bundle: item.bundle!.map((x, y) => (y === bi ? { ...x, serviceId: e.target.value } : x)) })}>
+                                      <Select aria-label="Equipment category" className="min-w-40 flex-1" value={b.serviceId} onChange={(e) => updateItem(k, { bundle: item.bundle!.map((x, y) => (y === bi ? { ...x, serviceId: e.target.value } : x)) })}>
                                         {services.filter((x) => !x.isBundle && (x.id === b.serviceId || unused(item).includes(x))).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                                       </Select>
                                       <Stepper value={b.count} onChange={(v) => updateItem(k, { bundle: item.bundle!.map((x, y) => (y === bi ? { ...x, count: v } : x)) })} label="Equipment count" />
